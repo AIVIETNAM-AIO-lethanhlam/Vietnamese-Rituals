@@ -355,7 +355,7 @@
       if (pf) location.href = `/tim-kiem?loai=${pf.dataset.planFrom}&vung=${pf.dataset.vung || 'nam'}&an=${pf.dataset.an || 'man'}`;
     });
     // Ô chọn tự gửi form (ví dụ "Sắp xếp")
-    $$('[data-autosubmit]').forEach((s) => s.addEventListener('change', () => (s.form || document.getElementById(s.getAttribute('form')))?.submit()));
+    $$('[data-autosubmit]').forEach((s) => s.addEventListener('change', () => (s.form || document.getElementById(s.getAttribute('form')))?.requestSubmit()));
   }
 
   // ---------- Thông báo (chuông) ----------

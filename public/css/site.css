@@ -570,3 +570,4 @@ select:not([multiple]) { -webkit-appearance: none; appearance: none; padding: 10
 .cal .label { flex: none; }
 .cal .label.more { -webkit-line-clamp: 1; }
 @media (max-width: 640px) { .cal button.day { height: 64px; } .cal .label { display: none; } }
+[hidden] { display: none !important; }

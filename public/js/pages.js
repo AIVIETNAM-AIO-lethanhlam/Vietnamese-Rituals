@@ -408,8 +408,25 @@
 
   // ================= Marketplace: bộ lọc =================
   Pages.market = async () => {
-    // Các ô có data-autosubmit đã gắn ở initCommon; chỉ thêm: bỏ trống giá trị khi gửi để URL gọn
-    $$('form.filters, .market-search form').forEach((f) => f.addEventListener('submit', () => $$('input,select', f).forEach((i) => { if (!i.value) i.disabled = true; })));
+    // Gửi form: bỏ các ô trống để URL gọn
+    $$('form.filters, .market-search form').forEach((f) => f.addEventListener('submit', () => {
+      [...f.elements].forEach((i) => { if ((i.tagName === 'INPUT' || i.tagName === 'SELECT') && !i.value) i.disabled = true; });
+      try { sessionStorage.setItem('nlv-market-scroll', String(window.scrollY)); } catch (e) { /* bỏ qua */ }
+    }));
+    // Giữ nguyên vị trí cuộn sau khi lọc, để người dùng không bị đưa về đầu trang
+    try {
+      const y = sessionStorage.getItem('nlv-market-scroll');
+      if (y !== null) { sessionStorage.removeItem('nlv-market-scroll'); window.scrollTo(0, Number(y)); }
+    } catch (e) { /* bỏ qua */ }
+    // Bộ lọc tự áp dụng: tích danh mục / khu vực / chay-mặn / xác minh là lọc ngay; ô giá lọc khi rời ô hoặc nhấn Enter
+    const form = $('#f-market');
+    if (!form) return;
+    const apply = () => (form.requestSubmit ? form.requestSubmit() : form.submit());
+    form.addEventListener('change', (e) => {
+      if (e.target.matches('input[type=checkbox], input[type=radio]')) apply();
+      else if (e.target.matches('input[type=number]')) apply();
+    });
+    form.setAttribute('aria-description', 'Kết quả cập nhật ngay khi bạn chọn');
   };
 
   // ================= Chi tiết sản phẩm: ảnh, quy cách, số lượng, thêm vào giỏ =================
