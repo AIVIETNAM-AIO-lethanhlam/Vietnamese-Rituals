@@ -3,6 +3,7 @@ const db = require('../lib/db');
 const C = require('../lib/content');
 const Lunar = require('../public/js/lunar');
 const { extract } = require('../lib/intent');
+const { altarSection } = require('./altar');
 const { productThumb, regionInline, layout, icon, crumbs, needTag, dateVN, WEEKDAY, LUNAR_MONTH, CATEGORY_ICON, supplierCard, reportButton, esc, vnd } = require('./ui');
 
 const REGIONS = [['bac', 'Miền Bắc'], ['trung', 'Miền Trung'], ['nam', 'Miền Nam']];
@@ -203,10 +204,7 @@ async function search(req, url) {
       <section class="block" id="chuan-bi"><h2>Chuẩn bị</h2>
         <ul><li>Mua hoa, trái cây trước 1 ngày để còn tươi; món mặn nấu buổi sáng ngày cúng.</li><li>Lau dọn bàn thờ, thay nước, chuẩn bị bát đũa${a.trays > 1 ? ` cho ${a.trays} mâm` : ''}.</li>${r.slug === 'cung-gio' ? '<li>Nếu nhà làm lễ tiên thường, chuẩn bị mâm nhỏ vào chiều hôm trước.</li>' : ''}</ul>
       </section>
-      <section class="block" id="bay-mam"><h2>Cách bày mâm</h2>
-        <div class="tray" aria-hidden="true"><div>Mâm ngũ quả</div><div class="center">Bát hương</div><div>Bình hoa</div><div>Nến</div><div>Mâm cỗ</div><div>Nến</div></div>
-        <p>${esc(r.tray_layout)}</p>
-      </section>
+      <section class="block" id="bay-mam"><h2>Cách bày mâm</h2>${altarSection(r, plan.variant)}</section>
       <section class="block" id="trinh-tu"><h2>Trình tự</h2><ol class="steps">${plan.variant.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></section>
       <section class="block" id="van-khan"><h2>Văn khấn</h2>
         ${plan.prayer ? `<details class="fold"><summary>Xem “${esc(plan.prayer.title)}”</summary><div class="prayer">${prayerHtml(plan.prayer.content)}</div></details><p class="source">${esc(plan.prayer.source)} <a href="/van-khan/${plan.prayer.slug}">Mở trang văn khấn để điền thông tin và in</a></p>` : '<p class="muted">Chưa có văn khấn đã kiểm duyệt cho dịp này.</p>'}
@@ -289,7 +287,7 @@ async function ritualDetail(req, url, slug) {
         ${rows.map((x) => `<tr><td><a href="/le-vat/${x.item.slug}">${esc(x.item.name)}</a></td><td>${needTag(x.necessity)}</td><td class="small">${esc(x.item.meaning)}</td></tr>`).join('')}</tbody></table>
         <div class="note" style="margin-top:16px"><strong>Khác biệt theo vùng và gia đình.</strong> ${variants.length > 1 ? `Nghi lễ này có ${variants.length} biến thể theo vùng miền và chay/mặn. ` : ''}Mỗi nhà có thể thêm bớt theo nếp riêng; không có một cách làm đúng duy nhất.</div>
       </section>
-      <section class="block" id="bay-mam"><h2>Cách bày mâm</h2><div class="tray" aria-hidden="true"><div>Mâm ngũ quả</div><div class="center">Bát hương</div><div>Bình hoa</div><div>Nến</div><div>Mâm cỗ</div><div>Nến</div></div><p>${esc(r.tray_layout)}</p></section>
+      <section class="block" id="bay-mam"><h2>Cách bày mâm</h2>${altarSection(r, v)}</section>
       <section class="block" id="trinh-tu"><h2>Trình tự</h2><ol class="steps">${v.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></section>
       <section class="block" id="van-khan"><h2>Văn khấn</h2>${prayer ? `<div class="prayer">${prayerHtml(prayer.content)}</div><p class="source">${esc(prayer.source)} <a href="/van-khan/${prayer.slug}">Điền thông tin nhà tôi</a></p>` : '<p class="muted">Chưa có văn khấn đã kiểm duyệt.</p>'}</section>
       <section class="block" id="hoi-dap"><h2>Câu hỏi thường gặp</h2>${(r.faq || []).length ? r.faq.map((f) => `<details class="fold"><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('') : '<p class="muted">Chưa có câu hỏi. <a href="/hoi-dap?loai=' + r.slug + '">Hỏi trợ lý</a>.</p>'}</section>

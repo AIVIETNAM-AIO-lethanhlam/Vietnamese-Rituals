@@ -110,7 +110,7 @@
       <aside class="sticky"><div class="panel"><h3>Nguồn đang trích</h3><div id="chat-sources" class="small muted">Câu trả lời sẽ ghi nguồn ở đây.</div></div><div class="panel tint" style="margin-top:12px"><h3>Cần danh sách lễ vật và ngân sách?</h3><p class="small">Dùng công cụ lập kế hoạch để có checklist cụ thể.</p><a class="btn small" href="/tim-kiem">Lên kế hoạch</a></div></aside></div>`;
     const chat = $('#chat');
     const ritual = qs('loai');
-    const STATUS = { verified: ['verified', 'Từ nội dung đã kiểm duyệt'], pending: ['pending', 'Tham khảo – chưa được biên tập viên duyệt'], 'no-source': ['bad', 'Chưa có nguồn'], refused: ['bad', 'Ngoài phạm vi'] };
+    const STATUS = { verified: ['', ''], pending: ['pending', 'Tham khảo – chưa được biên tập viên duyệt'], 'no-source': ['bad', 'Chưa có nguồn'], refused: ['bad', 'Ngoài phạm vi'] };
     const renderBlocks = (blocks) => (blocks || []).map((b) => (b.type === 'list' ? `<ul>${b.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : b.type === 'link' ? `<p><a class="btn small quiet" href="${esc(b.url)}">${esc(b.text)}</a></p>` : `<p>${esc(b.text).replace(/\[(\d+)\]/g, '<sup>[$1]</sup>')}</p>`)).join('');
     async function ask(q) {
       $('#chat-empty')?.remove();
@@ -118,7 +118,7 @@
       try {
         const r = await post('/api/ask', { question: q, ritual, loggedIn: !!Auth.user });
         const [cls, label] = STATUS[r.status] || ['', ''];
-        $('#pending').outerHTML = `<div class="msg bot">${renderBlocks(r.answer.blocks)}${r.sources?.length ? `<p class="small">Nguồn: ${r.sources.map((s, i) => `[${i + 1}] <a href="${esc(s.url)}">${esc(s.title)}</a>`).join('; ')}</p>` : ''}<div class="msg-meta">${label ? `<span class="tag ${cls}">${label}</span>` : ''}${r.answer_id ? `<button class="linkish" data-fb="1" data-id="${r.answer_id}">Hữu ích</button><button class="linkish" data-fb="0" data-id="${r.answer_id}">Chưa đúng</button>` : ''}<span>Tầng ${r.tier}${r.tier < 3 ? ', không tốn AI' : ''}</span></div></div>`;
+        $('#pending').outerHTML = `<div class="msg bot">${renderBlocks(r.answer.blocks)}${r.sources?.length ? `<p class="small">Nguồn: ${r.sources.map((s, i) => `[${i + 1}] <a href="${esc(s.url)}">${esc(s.title)}</a>`).join('; ')}</p>` : ''}<div class="msg-meta">${label ? `<span class="tag ${cls}">${label}</span>` : ''}${r.answer_id ? `<button class="linkish" data-fb="1" data-id="${r.answer_id}">Hữu ích</button><button class="linkish" data-fb="0" data-id="${r.answer_id}">Chưa đúng</button>` : ''}</div></div>`;
         $('#chat-sources').innerHTML = r.sources?.length ? r.sources.map((s, i) => `<p>[${i + 1}] <a href="${esc(s.url)}">${esc(s.title)}</a></p>`).join('') : 'Không có nguồn cho câu trả lời này.';
         if (r.left !== undefined && !Auth.user) $('#chat-left').textContent = `Còn ${r.left} lượt hỏi hôm nay. Đăng nhập để hỏi không giới hạn.`;
       } catch (e) {
@@ -137,20 +137,37 @@
   };
 
   // ================= 10. Lịch nghi lễ =================
+  /* Ngày nghỉ lễ do Nhà nước quy định (Điều 112 Bộ luật Lao động 2019; 24/11 theo Nghị quyết 28/2026/QH16).
+     Ngày nghỉ Tết và ngày liền kề Quốc khánh cụ thể do Bộ Nội vụ công bố hằng năm – ở đây đánh dấu theo cách phổ biến. */
+  function stateHolidays(d, l) {
+    const dd = d.getDate(), mm = d.getMonth() + 1, yy = d.getFullYear(), out = [];
+    if (dd === 1 && mm === 1) out.push('Tết Dương lịch');
+    if (!l.leap && l.month === 1 && l.day <= 4) out.push(l.day === 1 ? 'Tết Nguyên đán' : `Nghỉ Tết (mùng ${l.day})`);
+    if (!l.leap && l.month === 12 && l.day === Lunar.lunarMonthLength(12, l.year)) out.push('Nghỉ Tết (cuối năm)');
+    if (!l.leap && l.month === 3 && l.day === 10) out.push('Giỗ Tổ Hùng Vương');
+    if (dd === 30 && mm === 4) out.push('Ngày Thống nhất 30/4');
+    if (dd === 1 && mm === 5) out.push('Quốc tế Lao động');
+    if (dd === 2 && mm === 9) out.push('Quốc khánh');
+    if (dd === 24 && mm === 11 && yy >= 2026) out.push('Ngày Văn hóa Việt Nam');
+    return out;
+  }
+
   Pages.calendar = async () => {
     const el = app();
     const { rituals, allRituals } = pageData();
     let cur = new Date(today().getFullYear(), today().getMonth(), 1);
     let events = Auth.user ? await API.select('events', { eq: { user_id: Auth.user.id } }) : [];
-    const show = { sys: true, monthly: false, fam: true };
+    const show = { sys: true, gov: true, monthly: false, fam: true };
     function eventsOn(d) {
       const l = Lunar.solarToLunar(d.getDate(), d.getMonth() + 1, d.getFullYear());
       const out = [];
+      if (show.gov) stateHolidays(d, l).forEach((name) => out.push({ kind: 'gov', name }));
       if (show.sys) rituals.filter((r) => r.recurrence === 'yearly' && r.month === l.month && !l.leap && (r.day === l.day || (r.day === 30 && l.day === 29 && Lunar.lunarMonthLength(l.month, l.year) === 29))).forEach((r) => out.push({ kind: 'sys', name: r.name, slug: r.slug }));
-      if (show.monthly && (l.day === 1 || l.day === 15)) out.push({ kind: 'sys', name: l.day === 1 ? 'Mùng Một' : 'Rằm', slug: 'mung-mot-ram' });
+      if (show.monthly && (l.day === 1 || l.day === 15) && !out.some((o) => o.slug === 'mung-mot-ram')) out.push({ kind: 'sys', name: l.day === 1 ? 'Mùng Một' : 'Rằm', slug: 'mung-mot-ram' });
       if (show.fam) events.forEach((e) => { const n = nextOfEvent(e, new Date(d.getFullYear(), d.getMonth(), d.getDate())); if (n && n.date.getTime() === d.getTime()) out.push({ kind: 'fam', name: e.title, ev: e }); });
       return { l, out };
     }
+    const KIND_TEXT = { gov: 'Ngày nghỉ lễ (Nhà nước)', sys: 'Lễ theo phong tục', fam: 'Sự kiện gia đình' };
     function render() {
       const y = cur.getFullYear(), m = cur.getMonth();
       const start = new Date(y, m, 1 - ((new Date(y, m, 1).getDay() + 6) % 7));
@@ -159,29 +176,35 @@
         const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
         const { l, out } = eventsOn(d);
         const isToday = d.getTime() === today().getTime();
-        cells.push(`<button class="day${d.getMonth() !== m ? ' other' : ''}${isToday ? ' today' : ''}" data-date="${isoDate(d)}" aria-label="${dateVN(d)}, âm lịch ${l.day}/${l.month}${out.length ? ', ' + out.map((o) => o.name).join(', ') : ''}"><span class="d">${d.getDate()}</span><span class="l${l.day === 1 || l.day === 15 ? ' key' : ''}">${l.day === 1 ? `1/${l.month}${l.leap ? 'N' : ''}` : l.day}</span>${out.length ? `<span class="dots">${out.map((o) => `<i class="${o.kind === 'fam' ? 'fam' : ''}"></i>`).join('')}</span><span class="label">${esc(out[0].name)}</span>` : ''}</button>`);
+        const kinds = new Set(out.map((o) => o.kind));
+        const hl = kinds.has('gov') ? ' hl-gov' : kinds.has('sys') ? ' hl-sys' : kinds.has('fam') ? ' hl-fam' : '';
+        cells.push(`<button class="day${d.getMonth() !== m ? ' other' : ''}${isToday ? ' today' : ''}${hl}" data-date="${isoDate(d)}" aria-label="${dateVN(d)}${isToday ? ' (hôm nay)' : ''}, âm lịch ${l.day}/${l.month}${out.length ? ', ' + out.map((o) => o.name).join(', ') : ''}"><span class="day-top"><span class="d">${d.getDate()}</span>${isToday ? '<span class="today-tag">Hôm nay</span>' : ''}</span><span class="l${l.day === 1 || l.day === 15 ? ' key' : ''}">${l.day === 1 ? `1/${l.month}${l.leap ? 'N' : ''}` : l.day}</span>${out.slice(0, 2).map((o) => `<span class="label ${o.kind}">${esc(o.name)}</span>`).join('')}${out.length > 2 ? `<span class="label more">+${out.length - 2}</span>` : ''}</button>`);
       }
       const l1 = Lunar.solarToLunar(15, m + 1, y);
       const upcoming = [];
       for (let i = 0; i <= 90 && upcoming.length < 8; i++) {
         const d = new Date(today().getFullYear(), today().getMonth(), today().getDate() + i);
-        eventsOn(d).out.forEach((o) => upcoming.length < 8 && upcoming.push({ ...o, d }));
+        eventsOn(d).out.filter((o) => !(o.kind === 'gov' && o.name.startsWith('Nghỉ Tết'))).forEach((o) => upcoming.length < 8 && upcoming.push({ ...o, d }));
       }
-      const plansByEvent = {};
+      const ty = today().getFullYear();
+      const years = []; for (let k = Math.min(ty, y) - 5; k <= Math.max(ty, y) + 10; k++) years.push(k);
       el.innerHTML = `
-        <div class="cal-bar"><h2>Tháng ${m + 1}/${y}</h2><span class="muted small">Tháng ${LUNAR_MONTH[l1.month - 1]} năm ${Lunar.yearName(l1.year)}</span>
-          <span style="flex:1"></span><span class="cal-nav"><button class="btn small quiet" data-nav="-1" aria-label="Tháng trước">‹</button><button class="btn small quiet" data-nav="0">Hôm nay</button><button class="btn small quiet" data-nav="1" aria-label="Tháng sau">›</button></span><button class="btn small" data-new>+ Thêm sự kiện</button></div>
-        <div class="chips" style="margin-bottom:12px"><label class="chip"><input type="checkbox" data-show="sys"${show.sys ? ' checked' : ''}> Lễ chung</label><label class="chip"><input type="checkbox" data-show="monthly"${show.monthly ? ' checked' : ''}> Mùng Một & Rằm</label><label class="chip"><input type="checkbox" data-show="fam"${show.fam ? ' checked' : ''}> Gia đình</label></div>
-        <div class="split right"><div><div class="cal">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((x) => `<div class="dow">${x}</div>`).join('')}${cells.join('')}</div>
-          <p class="small muted" style="margin-top:8px">Số nhỏ là ngày âm lịch. Chấm vàng: lễ chung; chấm nâu: sự kiện gia đình.</p></div>
-        <aside><div class="panel"><h3>Sắp tới</h3>${upcoming.length ? upcoming.map((u) => `<div class="event-row"><div class="date"><strong>${u.d.getDate()}</strong><span>th ${u.d.getMonth() + 1}</span></div><div class="body"><strong>${esc(u.name)}</strong><div class="small muted">${WEEKDAY[u.d.getDay()]}, ${lunarText(u.d)}, còn ${daysBetween(today(), u.d)} ngày</div>${u.kind === 'fam' ? `<button class="linkish small" data-edit="${u.ev.id}">Sửa</button> <a class="small" href="/tim-kiem?loai=${(allRituals.find((r) => r.id === u.ev.ritual_id) || {}).slug || 'cung-gio'}">Chuẩn bị</a>` : `<a class="small" href="/tim-kiem?loai=${u.slug}">Chuẩn bị</a>`}</div></div>`).join('') : '<p class="muted">Không có sự kiện trong 90 ngày tới.</p>'}</div>
+        <div class="cal-head">
+          <h2 class="cal-title"><label class="sr-only" for="cal-m">Tháng</label><select id="cal-m" data-pick="month">${Array.from({ length: 12 }, (_, k) => `<option value="${k}"${k === m ? ' selected' : ''}>Tháng ${k + 1}</option>`).join('')}</select><span aria-hidden="true">/</span><label class="sr-only" for="cal-y">Năm</label><select id="cal-y" data-pick="year">${years.map((k) => `<option${k === y ? ' selected' : ''}>${k}</option>`).join('')}</select></h2>
+          <span class="muted small">Tháng ${LUNAR_MONTH[l1.month - 1]} năm ${Lunar.yearName(l1.year)} (âm lịch)</span>
+        </div>
+        <div class="split right cal-layout">
+          <div class="chips"><label class="chip"><input type="checkbox" data-show="sys"${show.sys ? ' checked' : ''}> Lễ phong tục</label><label class="chip"><input type="checkbox" data-show="gov"${show.gov ? ' checked' : ''}> Ngày nghỉ lễ</label><label class="chip"><input type="checkbox" data-show="monthly"${show.monthly ? ' checked' : ''}> Mùng Một & Rằm</label><label class="chip"><input type="checkbox" data-show="fam"${show.fam ? ' checked' : ''}> Gia đình</label></div>
+          <div class="cal-side-top"><button class="btn small" data-new>+ Thêm sự kiện</button></div>
+          <div><div class="cal">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((x) => `<div class="dow">${x}</div>`).join('')}${cells.join('')}</div>
+            <div class="cal-legend small"><span><i class="sw gov"></i>Ngày nghỉ lễ do Nhà nước quy định</span><span><i class="sw sys"></i>Lễ theo phong tục</span><span><i class="sw fam"></i>Sự kiện gia đình</span><span><i class="sw today"></i>Hôm nay</span><span class="muted">Số nhỏ là ngày âm lịch.</span></div>
+            <p class="small muted">Ngày nghỉ Tết và ngày nghỉ liền kề Quốc khánh cụ thể do Bộ Nội vụ công bố hằng năm.</p></div>
+          <aside><div class="panel"><h3>Sắp tới</h3>${upcoming.length ? upcoming.map((u) => `<div class="event-row"><div class="date ${u.kind}"><strong>${u.d.getDate()}</strong><span>th ${u.d.getMonth() + 1}</span></div><div class="body"><strong>${esc(u.name)}</strong><div class="small muted">${WEEKDAY[u.d.getDay()]}, ${lunarText(u.d)}, ${daysBetween(today(), u.d) === 0 ? 'hôm nay' : `còn ${daysBetween(today(), u.d)} ngày`}</div>${u.kind === 'fam' ? `<button class="linkish small" data-edit="${u.ev.id}">Sửa</button> <a class="small" href="/tim-kiem?loai=${(allRituals.find((r) => r.id === u.ev.ritual_id) || {}).slug || 'cung-gio'}">Chuẩn bị</a>` : u.kind === 'sys' ? `<a class="small" href="/tim-kiem?loai=${u.slug}">Chuẩn bị</a>` : '<span class="small muted">Ngày nghỉ lễ</span>'}</div></div>`).join('') : '<p class="muted">Không có sự kiện trong 90 ngày tới.</p>'}</div>
           ${Auth.user ? `<div class="panel" style="margin-top:12px"><h3>Đồng bộ lịch</h3><p class="small">Tải file lịch (.ics) để thêm các ngày giỗ vào Google Calendar hoặc lịch điện thoại, đã tính sẵn ngày dương 3 năm tới.</p><button class="btn small quiet" data-ics>Tải file lịch</button></div>` : `<div class="panel tint" style="margin-top:12px"><h3>Lưu ngày giỗ của gia đình</h3><p class="small">Đăng nhập để thêm ngày giỗ theo âm lịch và nhận lời nhắc.</p><a class="btn small" href="/dang-nhap?next=/lich">Đăng nhập</a></div>`}
         </aside></div>`;
     }
     render();
     el.addEventListener('click', async (e) => {
-      const nav = e.target.closest('[data-nav]');
-      if (nav) { const n = Number(nav.dataset.nav); cur = n === 0 ? new Date(today().getFullYear(), today().getMonth(), 1) : new Date(cur.getFullYear(), cur.getMonth() + n, 1); return render(); }
       if (e.target.closest('[data-new]')) { const ev = await eventDialog({ date_type: 'lunar', recurrence: 'yearly', day: 1, month: 1 }, allRituals); if (ev) { events = await API.select('events', { eq: { user_id: Auth.user.id } }); render(); } return; }
       const ed = e.target.closest('[data-edit]');
       if (ed) { const ev = events.find((x) => x.id === ed.dataset.edit); const r = await eventDialog(ev, allRituals); if (r) { events = await API.select('events', { eq: { user_id: Auth.user.id } }); render(); } return; }
@@ -189,13 +212,17 @@
       if (day) {
         const d = new Date(day.dataset.date + 'T00:00:00');
         const { l, out } = eventsOn(d);
-        const { value } = await dialog(`${WEEKDAY[d.getDay()]}, ${dateVN(d)}`, `<p><strong>Âm lịch:</strong> ngày ${l.day} tháng ${LUNAR_MONTH[l.month - 1]}${l.leap ? ' (nhuận)' : ''} năm ${Lunar.yearName(l.year)}</p>${out.length ? out.map((o) => `<div class="event-row"><div class="body"><strong>${esc(o.name)}</strong><div class="small">${o.kind === 'fam' ? 'Sự kiện gia đình' : 'Lễ truyền thống'}</div></div><a class="btn small quiet" href="/${o.kind === 'fam' ? 'tim-kiem?loai=cung-gio' : 'nghi-le/' + o.slug}">Xem hướng dẫn</a></div>`).join('') : '<p class="muted">Không có sự kiện.</p>'}`, [{ label: 'Đóng', value: null }, { label: 'Thêm sự kiện ngày này', value: 'add', primary: true }]);
+        const { value } = await dialog(`${WEEKDAY[d.getDay()]}, ${dateVN(d)}`, `<p><strong>Âm lịch:</strong> ngày ${l.day} tháng ${LUNAR_MONTH[l.month - 1]}${l.leap ? ' (nhuận)' : ''} năm ${Lunar.yearName(l.year)}</p>${out.length ? out.map((o) => `<div class="event-row"><div class="body"><strong>${esc(o.name)}</strong><div class="small">${KIND_TEXT[o.kind]}</div></div>${o.kind === 'gov' ? '' : `<a class="btn small quiet" href="/${o.kind === 'fam' ? 'tim-kiem?loai=cung-gio' : 'nghi-le/' + o.slug}">Xem hướng dẫn</a>`}</div>`).join('') : '<p class="muted">Không có sự kiện.</p>'}`, [{ label: 'Đóng', value: null }, { label: 'Thêm sự kiện ngày này', value: 'add', primary: true }]);
         if (value === 'add') { const ev = await eventDialog({ date_type: 'lunar', recurrence: 'yearly', day: l.day, month: l.month }, allRituals); if (ev) { events = await API.select('events', { eq: { user_id: Auth.user.id } }); render(); } }
         return;
       }
       if (e.target.closest('[data-ics]')) downloadIcs(events);
     });
-    el.addEventListener('change', (e) => { const s = e.target.closest('[data-show]'); if (s) { show[s.dataset.show] = s.checked; render(); } });
+    el.addEventListener('change', (e) => {
+      const s = e.target.closest('[data-show]'); if (s) { show[s.dataset.show] = s.checked; render(); return; }
+      const p = e.target.closest('[data-pick]');
+      if (p) { cur = p.dataset.pick === 'month' ? new Date(cur.getFullYear(), Number(p.value), 1) : new Date(Number(p.value), cur.getMonth(), 1); render(); el.querySelector(`[data-pick="${p.dataset.pick}"]`)?.focus(); }
+    });
   };
   function downloadIcs(events) {
     const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nghi Le Viet//VI', 'CALSCALE:GREGORIAN'];
