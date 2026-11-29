@@ -132,7 +132,7 @@ async function search(req, url) {
       ${crumbs([['/', 'Trang chủ'], ['', 'Tìm kiếm']])}
       <h1>Bạn đang chuẩn bị dịp nào?</h1>
       ${msg ? `<p class="note warn">${msg}</p>` : '<p class="muted">Chọn nhanh bằng bộ lọc, hoặc mô tả bằng một câu ở trang chủ.</p>'}
-      <form class="panel" action="/tim-kiem" method="get">
+      <form class="panel form-roomy" action="/tim-kiem" method="get">
         ${q ? `<input type="hidden" name="q" value="${esc(q)}">` : ''}
         <div class="field"><label for="loai">Loại nghi lễ</label><select id="loai" name="loai" required><option value="">Chọn dịp lễ</option>${c.rituals.map((r) => `<option value="${r.slug}"${o.ritual === r.slug ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
         <div class="row">

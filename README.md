@@ -27,7 +27,7 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
    ```sql
    update public.profiles set role = 'admin' where email = 'email-cua-ban@gmail.com';
    ```
-5. Toàn bộ migration `001` → `006` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
+5. Toàn bộ migration `001` → `008` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
 
 **Kiểm tra bảo mật (Supabase Advisors):** chỉ còn cảnh báo về các hàm RPC *cố ý* mở cho khách (tìm kiến thức, bộ nhớ đệm trả lời AI, góp ý, báo lỗi nội dung, ghi lượt liên hệ, xem/cập nhật danh sách chia sẻ bằng mã) – mỗi hàm tự kiểm tra đầu vào. Các hàm trigger và hàm quản trị đã bị thu quyền gọi từ khách.
 

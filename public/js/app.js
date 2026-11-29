@@ -147,9 +147,32 @@
   // ---------- Ngày âm / sự kiện ----------
   /** Ngày dương kế tiếp của một sự kiện người dùng */
   function nextOfEvent(ev, from = today()) {
-    if (ev.recurrence === 'once') {
-      if (ev.date_type === 'solar' && ev.year) return { date: new Date(ev.year, ev.month - 1, ev.day) };
-      if (ev.year) { const s = Lunar.lunarToSolar(ev.day, ev.month, ev.year, ev.is_leap); return s ? { date: new Date(s.year, s.month - 1, s.day) } : null; }
+    const start = () => {
+      if (!ev.year) return null;
+      if (ev.date_type === 'solar') return new Date(ev.year, ev.month - 1, ev.day);
+      const s = Lunar.lunarToSolar(ev.day, ev.month, ev.year, ev.is_leap);
+      return s ? new Date(s.year, s.month - 1, s.day) : null;
+    };
+    if (ev.recurrence === 'once') { const d = start(); return d ? { date: d } : null; }
+    if (ev.recurrence === 'weekly') {
+      const s0 = start() || from;
+      const base = s0 > from ? s0 : from;
+      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + ((s0.getDay() - base.getDay() + 7) % 7));
+      return { date: d };
+    }
+    if (ev.recurrence === 'monthly') {
+      for (let i = 0; i < 62; i++) {
+        const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i);
+        if (ev.date_type === 'solar') {
+          const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+          if (d.getDate() === Math.min(ev.day, last)) return { date: d };
+        } else {
+          const l = Lunar.solarToLunar(d.getDate(), d.getMonth() + 1, d.getFullYear());
+          const len = Lunar.lunarMonthLength(l.month, l.year, l.leap);
+          if (l.day === Math.min(ev.day, len)) return { date: d };
+        }
+      }
+      return null;
     }
     if (ev.date_type === 'solar') {
       let d = new Date(from.getFullYear(), ev.month - 1, ev.day);
@@ -158,6 +181,31 @@
     }
     return Lunar.nextOccurrence(ev.day, ev.month, { from });
   }
+  const RECURRENCE_TEXT = { once: 'Không lặp lại', weekly: 'Hằng tuần', monthly: 'Hằng tháng', yearly: 'Hằng năm' };
+  const REMIND_OPTIONS = [0, 1, 3, 5, 7, 14];
+  const remindLabel = (n) => (n === 0 ? 'Đúng ngày' : `${n} ngày`);
+
+  /* Ngày nghỉ lễ do Nhà nước quy định (Điều 112 Bộ luật Lao động 2019; 24/11 theo Nghị quyết 28/2026/QH16).
+     Ngày nghỉ Tết và ngày liền kề Quốc khánh cụ thể do Bộ Nội vụ công bố hằng năm – ở đây đánh dấu theo cách phổ biến. */
+  function stateHolidays(d, l) {
+    l = l || Lunar.solarToLunar(d.getDate(), d.getMonth() + 1, d.getFullYear());
+    const dd = d.getDate(), mm = d.getMonth() + 1, yy = d.getFullYear(), out = [];
+    if (dd === 1 && mm === 1) out.push('Tết Dương lịch');
+    if (!l.leap && l.month === 1 && l.day <= 4) out.push(l.day === 1 ? 'Tết Nguyên đán' : `Nghỉ Tết (mùng ${l.day})`);
+    if (!l.leap && l.month === 12 && l.day === Lunar.lunarMonthLength(12, l.year)) out.push('Nghỉ Tết (cuối năm)');
+    if (!l.leap && l.month === 3 && l.day === 10) out.push('Giỗ Tổ Hùng Vương');
+    if (dd === 30 && mm === 4) out.push('Ngày Thống nhất 30/4');
+    if (dd === 1 && mm === 5) out.push('Quốc tế Lao động');
+    if (dd === 2 && mm === 9) out.push('Quốc khánh');
+    if (dd === 24 && mm === 11 && yy >= 2026) out.push('Ngày Văn hóa Việt Nam');
+    return out;
+  }
+  /** Lễ theo phong tục (lặp hằng năm theo âm lịch) rơi vào ngày d */
+  function customaryOn(d, rituals, l) {
+    l = l || Lunar.solarToLunar(d.getDate(), d.getMonth() + 1, d.getFullYear());
+    return rituals.filter((r) => r.recurrence === 'yearly' && r.month === l.month && !l.leap && (r.day === l.day || (r.day === 30 && l.day === 29 && Lunar.lunarMonthLength(l.month, l.year) === 29)));
+  }
+
   function lunarText(d) {
     const l = Lunar.solarToLunar(d.getDate(), d.getMonth() + 1, d.getFullYear());
     return `${l.day}/${l.month}${l.leap ? ' nhuận' : ''} âm lịch`;
@@ -175,11 +223,11 @@
       <div class="row">
         <div class="field"><label for="ev-day">Ngày</label><select id="ev-day" name="day">${Array.from({ length: 31 }, (_, i) => `<option${Number(ev.day) === i + 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></div>
         <div class="field"><label for="ev-month">Tháng</label><select id="ev-month" name="month">${Array.from({ length: 12 }, (_, i) => `<option${Number(ev.month) === i + 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></div>
-        <div class="field"><label for="ev-rec">Lặp lại</label><select id="ev-rec" name="recurrence"><option value="yearly">Hằng năm</option><option value="once"${ev.recurrence === 'once' ? ' selected' : ''}>Một lần</option></select></div>
+        <div class="field"><label for="ev-rec">Lặp lại</label><select id="ev-rec" name="recurrence">${['yearly', 'monthly', 'weekly', 'once'].map((k) => `<option value="${k}"${(ev.recurrence || 'yearly') === k ? ' selected' : ''}>${RECURRENCE_TEXT[k]}</option>`).join('')}</select></div>
         <div class="field" data-year-field hidden><label for="ev-year">Năm</label><input id="ev-year" name="year" type="number" value="${ev.year || new Date().getFullYear()}"></div>
       </div>
       <label class="check"><input type="checkbox" name="is_leap"${ev.is_leap ? ' checked' : ''}> Người mất vào tháng nhuận</label>
-      <div class="field" style="margin-top:12px"><label>Nhắc trước</label><div class="chips">${[14, 7, 3, 1].map((n) => `<label class="chip"><input type="checkbox" name="remind_${n}"${(ev.remind_days || [7, 1]).includes(n) ? ' checked' : ''}> ${n} ngày</label>`).join('')}</div></div>
+      <fieldset class="field remind-set" style="margin-top:12px"><legend>Thông báo nhắc trước</legend><div class="chips">${REMIND_OPTIONS.map((n) => `<label class="chip"><input type="checkbox" name="remind_${n}"${(ev.remind_days || [3, 1]).includes(n) ? ' checked' : ''}> ${remindLabel(n)}</label>`).join('')}</div><p class="hint">Nhắc hiện ở biểu tượng chuông trên đầu trang. Chọn được nhiều mốc.</p></fieldset>
       <label class="check"><input type="checkbox" name="remind_tien_thuong"${ev.remind_tien_thuong ? ' checked' : ''}> Nhắc cả lễ tiên thường (hôm trước)</label>
       <div class="field" style="margin-top:12px"><label for="ev-note">Ghi chú</label><textarea id="ev-note" name="note" rows="2">${esc(ev.note || '')}</textarea></div>
       <p class="note" data-ev-preview></p>`;
@@ -187,10 +235,15 @@
     const dlg = $$('dialog').pop();
     const preview = () => {
       const f = formData($('form', dlg));
-      $('[data-year-field]', dlg).hidden = f.recurrence !== 'once';
+      $('[data-year-field]', dlg).hidden = !['once', 'weekly'].includes(f.recurrence);
+      $('[data-year-field] label', dlg).textContent = f.recurrence === 'weekly' ? 'Năm bắt đầu' : 'Năm';
+      $('#ev-month', dlg).closest('.field').hidden = f.recurrence === 'monthly';
+      $('[name=is_leap]', dlg).closest('label').hidden = !(f.recurrence === 'yearly' && f.date_type === 'lunar');
       const e2 = { date_type: f.date_type, day: Number(f.day), month: Number(f.month), recurrence: f.recurrence, year: Number(f.year), is_leap: !!f.is_leap };
       const n = nextOfEvent(e2);
       let msg = n ? `Lần tới: <strong>${WEEKDAY[n.date.getDay()]}, ${dateVN(n.date)}</strong>${e2.date_type === 'lunar' ? '' : ` (${lunarText(n.date)})`}.` : 'Ngày này không tồn tại trong năm đã chọn.';
+      if (n && e2.recurrence === 'weekly') msg += ` Lặp lại mỗi ${WEEKDAY[n.date.getDay()]}.`;
+      if (n && e2.recurrence === 'monthly') msg += ` Lặp lại ngày ${e2.day} ${e2.date_type === 'lunar' ? 'âm lịch' : ''} mỗi tháng (tháng thiếu ngày sẽ lùi về ngày cuối tháng).`;
       if (n && n.adjusted === 'thang-thieu') msg += ' Tháng âm năm đó chỉ có 29 ngày nên chuyển về ngày 29 (bạn có thể đổi trong lịch).';
       if (n && n.adjusted === 'co-thang-nhuan') msg += ' Năm đó có tháng nhuận trùng tháng này; mặc định làm vào tháng thường.';
       if (e2.is_leap) msg += ' Người mất tháng nhuận: các năm không có tháng nhuận sẽ làm vào tháng thường cùng số.';
@@ -202,7 +255,7 @@
     if (!value) return null;
     if (value === 'delete') { await API.remove('events', { eq: { id: ev.id } }); toast('Đã xóa sự kiện'); return { deleted: true }; }
     const f = formData(form);
-    const row = { title: f.title.trim(), ritual_id: f.ritual_id ? Number(f.ritual_id) : null, date_type: f.date_type, day: Number(f.day), month: Number(f.month), recurrence: f.recurrence, year: f.recurrence === 'once' ? Number(f.year) : null, is_leap: !!f.is_leap, remind_days: [14, 7, 3, 1].filter((n) => f['remind_' + n]), remind_tien_thuong: !!f.remind_tien_thuong, note: f.note || null };
+    const row = { title: f.title.trim(), ritual_id: f.ritual_id ? Number(f.ritual_id) : null, date_type: f.date_type, day: Number(f.day), month: Number(f.month), recurrence: f.recurrence, year: ['once', 'weekly'].includes(f.recurrence) ? Number(f.year) : null, is_leap: !!f.is_leap, remind_days: REMIND_OPTIONS.filter((n) => f['remind_' + n]), remind_tien_thuong: !!f.remind_tien_thuong, note: f.note || null };
     const saved = ev.id ? await API.update('events', { eq: { id: ev.id } }, row) : await API.insert('events', row);
     toast(ev.id ? 'Đã lưu thay đổi' : 'Đã thêm vào lịch');
     return saved[0];
@@ -246,6 +299,55 @@
     }));
   }
 
+
+  // ---------- Thông báo (chuông) ----------
+  const NOTICE_DAYS = 5; // lễ phong tục & ngày nghỉ: báo trước 5 ngày
+  async function collectNotices() {
+    const rituals = (await API.select('rituals', { order: 'id' }).catch(() => [])).filter((r) => r.lunar_day && r.status === 'published').map((r) => ({ ...r, day: r.lunar_day, month: r.lunar_month }));
+    const events = Auth.user ? await API.select('events', { eq: { user_id: Auth.user.id } }).catch(() => []) : [];
+    const t0 = today(), soon = [], later = [];
+    for (let i = 0; i <= 45; i++) {
+      const d = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + i);
+      const l = Lunar.solarToLunar(d.getDate(), d.getMonth() + 1, d.getFullYear());
+      const items = [
+        ...stateHolidays(d, l).filter((n) => !n.startsWith('Nghỉ Tết')).map((name) => ({ kind: 'gov', name, href: '/lich', window: NOTICE_DAYS })),
+        ...customaryOn(d, rituals, l).map((r) => ({ kind: 'sys', name: r.name, href: `/tim-kiem?loai=${r.slug}`, window: NOTICE_DAYS })),
+        ...((l.day === 1 || l.day === 15) && i <= 2 ? [{ kind: 'sys', name: l.day === 1 ? 'Mùng Một' : 'Rằm', href: '/tim-kiem?loai=mung-mot-ram', window: 2 }] : []),
+        ...events.filter((e) => { const n = nextOfEvent(e, d); return n && n.date.getTime() === d.getTime(); }).map((e) => ({ kind: 'fam', name: e.title, href: '/lich', window: Math.max(0, ...(e.remind_days?.length ? e.remind_days : [-1])), remind: e.remind_days || [] })),
+      ];
+      items.forEach((it) => {
+        const n = { ...it, d, days: i, key: `${isoDate(d)}|${it.name}` };
+        if (i <= it.window) soon.push(n); else if (later.length < 3) later.push(n);
+      });
+    }
+    return { soon, later };
+  }
+  const whenText = (n) => (n === 0 ? 'Hôm nay' : n === 1 ? 'Ngày mai' : `Còn ${n} ngày`);
+  async function initNotifications() {
+    const box = $('[data-notif]');
+    if (!box) return;
+    const btn = $('button', box), panel = $('.notif-panel', box);
+    let seen = []; try { seen = JSON.parse(localStorage.getItem('nlv-seen') || '[]'); } catch (e) {}
+    const { soon, later } = await collectNotices();
+    const unseen = soon.filter((n) => !seen.includes(n.key)).length;
+    if (unseen) btn.insertAdjacentHTML('beforeend', `<span class="badge">${unseen}</span>`);
+    btn.setAttribute('aria-label', unseen ? `Thông báo, ${unseen} mới` : 'Thông báo');
+    const row = (n, isNew) => `<a class="notif-item ${n.kind}${isNew ? ' new' : ''}" href="${n.href}"><span class="notif-date"><strong>${n.d.getDate()}</strong>th ${n.d.getMonth() + 1}</span><span class="notif-body"><strong>${esc(n.name)}</strong><span>${WEEKDAY[n.d.getDay()]}, ${lunarText(n.d)}</span><span class="notif-kind">${n.kind === 'gov' ? 'Ngày nghỉ lễ' : n.kind === 'fam' ? 'Sự kiện gia đình' : 'Lễ theo phong tục'}</span></span><span class="notif-when">${whenText(n.days)}</span></a>`;
+    panel.innerHTML = `<div class="notif-head"><strong>Thông báo</strong><a href="/lich" class="small">Mở lịch</a></div>
+      ${soon.length ? `<div class="notif-list">${soon.map((n) => row(n, !seen.includes(n.key))).join('')}</div>` : `<p class="notif-empty">Không có lễ hay ngày nghỉ nào trong ${NOTICE_DAYS} ngày tới.</p>`}
+      ${later.length ? `<div class="notif-sub">Sắp tới</div><div class="notif-list muted-list">${later.map((n) => row(n, false)).join('')}</div>` : ''}
+      <p class="notif-foot">Lễ và ngày nghỉ được nhắc trước ${NOTICE_DAYS} ngày. Sự kiện gia đình nhắc theo mốc bạn chọn khi thêm vào lịch.${Auth.user ? '' : ' <a href="/dang-nhap">Đăng nhập</a> để thêm ngày giỗ của gia đình.'}</p>`;
+    const close = () => { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = panel.hidden;
+      panel.hidden = !open; btn.setAttribute('aria-expanded', String(open));
+      if (open) { $('.badge', btn)?.remove(); try { localStorage.setItem('nlv-seen', JSON.stringify([...new Set([...seen, ...soon.map((n) => n.key)])].slice(-200))); } catch (er) {} }
+    });
+    document.addEventListener('click', (e) => { if (!panel.hidden && !e.target.closest('[data-notif]')) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { close(); btn.focus(); } });
+  }
+
   async function renderAccountSlot() {
     const slot = $('[data-account]');
     if (!slot) return;
@@ -255,9 +357,6 @@
       slot.innerHTML = `<a class="avatar" href="/so-tay" title="${esc(name)}" aria-label="Sổ tay của ${esc(name)}">${esc(name.trim().split(/\s+/).pop()[0] || 'B').toUpperCase()}</a>`;
       // Đếm lời nhắc trong 7 ngày và món còn thiếu của kế hoạch gần nhất
       try {
-        const evs = await API.select('events', { eq: { user_id: u.id } });
-        const soon = evs.map((e) => nextOfEvent(e)).filter((n) => n && daysBetween(today(), n.date) <= 7).length;
-        if (soon) $('[data-remind-count]').insertAdjacentHTML('beforeend', `<span class="badge">${soon}</span>`);
         const plans = await API.select('plans', { eq: { user_id: u.id, status: 'active' }, order: 'event_date', limit: 1 });
         if (plans[0]) {
           const items = await API.select('plan_items', { eq: { plan_id: plans[0].id, status: 'can-mua' } });
@@ -269,12 +368,13 @@
     }
   }
 
-  window.App = { CFG, sb, API, Auth, $, $$, esc, vnd, pad, isoDate, dateVN, WEEKDAY, LUNAR_MONTH, REGION, today, daysBetween, pageData, post, toast, dialog, formData, loginPrompt, errorBox, nextOfEvent, lunarText, eventDialog, createPlanFrom };
+  window.App = { CFG, sb, API, Auth, $, $$, esc, vnd, pad, isoDate, dateVN, WEEKDAY, LUNAR_MONTH, REGION, today, daysBetween, pageData, post, toast, dialog, formData, loginPrompt, errorBox, nextOfEvent, lunarText, eventDialog, createPlanFrom, stateHolidays, customaryOn, RECURRENCE_TEXT, remindLabel };
 
   document.addEventListener('DOMContentLoaded', async () => {
     await Auth.init().catch(() => null);
     initCommon();
     renderAccountSlot();
+    initNotifications().catch(() => null);
     const page = document.body.dataset.page;
     if (window.Pages && window.Pages[page]) {
       try { await window.Pages[page](); } catch (e) { console.error(e); const el = $('#app'); if (el) errorBox(el, e); }

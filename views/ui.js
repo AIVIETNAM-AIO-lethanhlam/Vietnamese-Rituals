@@ -93,7 +93,7 @@ ${db.DEMO ? '<div class="demo-bar">Bản chạy thử với dữ liệu mẫu �
     <div class="head-actions">
       ${path === '/' ? '' : `<a class="icon-btn head-search" href="/tim-kiem" aria-label="Tìm kiếm">${icon('search')}</a>`}
       <a class="icon-btn" href="/so-tay/ke-hoach" aria-label="Danh sách cần mua" data-need-count>${icon('basket')}</a>
-      <a class="icon-btn" href="/lich" aria-label="Lời nhắc sắp tới" data-remind-count>${icon('bell')}</a>
+      <div class="notif" data-notif><button type="button" class="icon-btn" aria-label="Thông báo" aria-haspopup="true" aria-expanded="false">${icon('bell')}</button><div class="notif-panel" hidden></div></div>
       <span data-account><a class="btn small ghost" href="/dang-nhap">Đăng nhập</a></span>
     </div>
   </div>
