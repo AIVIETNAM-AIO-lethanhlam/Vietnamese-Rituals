@@ -5,6 +5,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const db = require('./lib/db');
 const M = require('./lib/market');
 const mail = require('./lib/mail');
@@ -16,8 +17,16 @@ const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8' };
 
+// Nén gzip phản hồi dạng chữ (HTML, CSS, JS, JSON) – giảm 70–80% dung lượng tải về
+const COMPRESSIBLE = /^(text\/|application\/(javascript|json|manifest\+json)|image\/svg)/;
 function send(res, status, body, type = 'text/html; charset=utf-8', extra = {}) {
-  res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', ...extra });
+  const headers = { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', ...extra };
+  if (res.acceptGzip && body && body.length > 1024 && COMPRESSIBLE.test(type)) {
+    headers['Content-Encoding'] = 'gzip';
+    headers.Vary = 'Accept-Encoding';
+    body = zlib.gzipSync(body, { level: 6 });
+  }
+  res.writeHead(status, headers);
   res.end(body);
 }
 const json = (res, status, obj) => send(res, status, JSON.stringify(obj), 'application/json; charset=utf-8', { 'Cache-Control': 'no-store' });
@@ -39,12 +48,17 @@ function readBody(req) {
   });
 }
 
-function serveStatic(res, pathname) {
+const staticCache = new Map(); // giữ file tĩnh trong bộ nhớ, khỏi đọc đĩa mỗi lần
+function serveStatic(res, pathname, versioned) {
   const file = path.normalize(path.join(PUBLIC, pathname));
   if (!file.startsWith(PUBLIC)) return false;
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return false;
   const ext = path.extname(file);
-  send(res, 200, fs.readFileSync(file), MIME[ext] || 'application/octet-stream', { 'Cache-Control': ext === '.css' || ext === '.js' ? 'public, max-age=300' : 'public, max-age=86400' });
+  let buf = staticCache.get(file);
+  if (!buf) { buf = fs.readFileSync(file); if (buf.length < 2_000_000) staticCache.set(file, buf); }
+  // CSS/JS được gắn ?v=<mã nội dung> nên cache lâu được; đổi file → mã đổi → trình duyệt tải bản mới
+  const cc = versioned ? 'public, max-age=31536000, immutable' : ext === '.css' || ext === '.js' ? 'public, max-age=300' : 'public, max-age=604800';
+  send(res, 200, buf, MIME[ext] || 'application/octet-stream', { 'Cache-Control': cc });
   return true;
 }
 
@@ -176,12 +190,13 @@ async function api(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  res.acceptGzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   const pathname = decodeURIComponent(url.pathname).replace(/\/+$/, '') || '/';
   try {
     if (pathname.startsWith('/api/')) return await api(req, res, url);
     if (REDIRECTS[pathname]) return send(res, 301, '', 'text/plain', { Location: REDIRECTS[pathname] });
     if (pathname === '/robots.txt') return send(res, 200, 'User-agent: *\nDisallow: /ke-hoach\nDisallow: /cua-toi\nDisallow: /gio-hang\nDisallow: /don-hang\nDisallow: /admin\nDisallow: /ban-hang\nDisallow: /chia-se\nDisallow: /tai-khoan\n', 'text/plain');
-    if (pathname.includes('.') && serveStatic(res, pathname)) return;
+    if (pathname.includes('.') && serveStatic(res, pathname, url.searchParams.has('v'))) return;
     for (const [re, handler] of ROUTES) {
       const m = pathname.match(re);
       if (m) {
@@ -198,4 +213,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`Nghi Lễ Việt chạy tại http://localhost:${PORT} ${db.DEMO ? '(CHẾ ĐỘ DEMO – dữ liệu mẫu trong bộ nhớ)' : '(Supabase)'}`));
+server.listen(PORT, () => {
+  // Nạp sẵn dữ liệu công khai vào bộ nhớ đệm để lượt truy cập đầu không phải chờ
+  Promise.all([C.catalog(), M.load()]).catch((e) => console.error('[warmup]', e.message));
+  console.log(`Nghi Lễ Việt chạy tại http://localhost:${PORT} ${db.DEMO ? '(CHẾ ĐỘ DEMO – dữ liệu mẫu trong bộ nhớ)' : '(Supabase)'}`);
+});

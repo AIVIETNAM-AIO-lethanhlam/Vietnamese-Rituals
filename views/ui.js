@@ -1,4 +1,13 @@
 // Khung trang dùng chung + biểu tượng + thành phần nhỏ (render phía máy chủ)
+// Mã phiên bản tài nguyên: băm nội dung CSS/JS lúc khởi động → trình duyệt cache lâu, đổi code là tự tải bản mới
+const ASSET_V = (() => {
+  const h = require('crypto').createHash('sha1');
+  const base = require('path').join(__dirname, '..', 'public');
+  for (const f of ['css/app.css', 'css/site.css', 'js/lunar.js', 'js/app.js', 'js/pages.js', 'img/logo.svg']) {
+    try { h.update(require('fs').readFileSync(require('path').join(base, f))); } catch (e) { /* bỏ qua file thiếu */ }
+  }
+  return h.digest('hex').slice(0, 10);
+})();
 const { esc, vnd } = require('../lib/text');
 const db = require('../lib/db');
 
@@ -47,7 +56,7 @@ const CATEGORY_ICON = { 'Ngày giỗ': 'incense', 'Mùng Một & Rằm': 'moon',
 // ---------- Thương hiệu ----------
 // Logo nằm ở /public/img/logo.svg – thay file này (giữ nguyên tên) là logo trên toàn web tự cập nhật.
 const BRAND = process.env.BRAND_NAME || 'Nghi Lễ Việt';
-const LOGO = `<img class="brand-logo" src="/img/logo.svg" alt="" width="44" height="44">`;
+const LOGO = `<img class="brand-logo" src="/img/logo.svg?v=${ASSET_V}" alt="" width="44" height="44">`;
 
 // Ảnh minh họa theo nhóm nghi lễ / bài viết (thay file trong /public/img để cập nhật)
 const RITUAL_IMG = { 'Ngày giỗ': 'dip-ngay-gio', 'Mùng Một & Rằm': 'dip-mung-mot-ram', 'Lễ Tết truyền thống': 'dip-le-tet', 'Nhập trạch': 'dip-nhap-trach', 'Khai trương': 'dip-khai-truong', 'Gia đình': 'dip-tho-cung' };
@@ -94,10 +103,10 @@ ${noindex ? '<meta name="robots" content="noindex">' : ''}
 <meta name="theme-color" content="#6f3118">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">${db.DEMO ? '' : `<link rel="preconnect" href="${process.env.SUPABASE_URL}" crossorigin><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>`}<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Lora:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/app.css">
-<link rel="stylesheet" href="/css/site.css">
+<link rel="stylesheet" href="/css/app.css?v=${ASSET_V}">
+<link rel="stylesheet" href="/css/site.css?v=${ASSET_V}">
 </head>
 <body data-page="${esc(page)}">
 <a class="skip" href="#main">Bỏ qua tới nội dung</a>
@@ -130,9 +139,9 @@ ${db.DEMO ? '<div class="demo-bar">Bản chạy thử với dữ liệu mẫu �
 <script>window.APP_CONFIG=${JSON.stringify(cfg)};</script>
 ${data !== undefined ? `<script type="application/json" id="page-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>` : ''}
 ${db.DEMO ? '' : '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>'}
-<script src="/js/lunar.js"></script>
-<script src="/js/app.js"></script>
-<script src="/js/pages.js"></script>
+<script src="/js/lunar.js?v=${ASSET_V}"></script>
+<script src="/js/app.js?v=${ASSET_V}"></script>
+<script src="/js/pages.js?v=${ASSET_V}"></script>
 </body>
 </html>`;
 }

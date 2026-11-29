@@ -81,7 +81,13 @@
       const { data } = await sb.auth.getSession();
       const s = data.session;
       if (s) {
-        const prof = await API.one('profiles', { eq: { id: s.user.id } }).catch(() => null);
+        // Hồ sơ (tên, vai trò) lưu tạm trong phiên trình duyệt: chuyển trang không phải chờ truy vấn lại,
+        // vẫn làm mới ngầm mỗi lần để cập nhật khi admin đổi vai trò.
+        const KEY = 'nlv-prof-' + s.user.id;
+        let prof = null;
+        try { prof = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { prof = null; }
+        const fetchProf = API.one('profiles', { eq: { id: s.user.id } }).then((p) => { try { sessionStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { /* bỏ qua */ } return p; }).catch(() => null);
+        if (!prof) prof = await fetchProf;
         this.user = { id: s.user.id, email: s.user.email, role: 'user', ...(prof || {}) };
       }
       sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.href = '/'; });
@@ -109,6 +115,7 @@
       if (error) throw new Error(error.message);
     },
     async signOut() {
+      try { Object.keys(sessionStorage).filter((k) => k.startsWith('nlv-prof-')).forEach((k) => sessionStorage.removeItem(k)); } catch (e) { /* bỏ qua */ }
       if (!sb) { localStorage.setItem('demoOut', '1'); location.href = '/'; return; }
       await sb.auth.signOut();
       location.href = '/';
@@ -405,11 +412,10 @@
     const u = Auth.user;
     if (!u) return;
     const name = u.display_name || u.email || 'Bạn';
-    const sup = await API.one('suppliers', { eq: { owner_id: u.id } }).catch(() => null);
     slot.innerHTML = `<div class="acct"><button type="button" class="avatar-btn" aria-haspopup="true" aria-expanded="false" aria-label="Tài khoản của ${esc(name)}">${esc(name.trim().split(/\s+/).pop()[0] || 'B').toUpperCase()}</button>
       <div class="acct-menu" hidden><div class="who"><strong>${esc(name)}</strong>${esc(u.email || '')}</div>
         <a href="/cua-toi">Của tôi</a><a href="/ke-hoach">Kế hoạch của tôi</a><a href="/cua-toi#don-hang">Đơn hàng của tôi</a>
-        ${sup || u.role === 'seller' ? '<a href="/ban-hang">Trung tâm người bán</a>' : ''}${Auth.isEditor() ? '<a href="/admin">Trang quản trị</a>' : ''}
+        ${u.role === 'seller' ? '<a href="/ban-hang">Trung tâm người bán</a>' : ''}${Auth.isEditor() ? '<a href="/admin">Trang quản trị</a>' : ''}
         <a href="/tai-khoan">Tài khoản</a><button type="button" data-signout>Đăng xuất</button></div></div>`;
     const btn = $('.avatar-btn', slot), menu = $('.acct-menu', slot);
     btn.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); });

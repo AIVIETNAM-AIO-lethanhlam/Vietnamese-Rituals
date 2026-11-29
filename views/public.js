@@ -44,7 +44,7 @@ function prayerHtml(text) {
 // ================= Trang chủ =================
 async function home() {
   const [up, c, prods, sups, arts] = await Promise.all([
-    C.upcoming(3), C.catalog(), M.products({ limit: 4 }), M.suppliers({ limit: 3 }), db.select('articles', { eq: { status: 'published' }, order: '-published_at', limit: 3 }),
+    C.upcoming(3), C.catalog(), M.products({ limit: 4 }), M.suppliers({ limit: 3 }), C.cachedSelect('articles', { eq: { status: 'published' }, order: '-published_at', limit: 3 }),
   ]);
   const { supById } = await M.load();
   const body = `
@@ -66,10 +66,10 @@ async function home() {
 
 <section class="section"><div class="wrap">
   ${sectionHead('Lịch nghi lễ', 'Các dịp lễ sắp tới', ['/lich', 'Xem lịch nghi lễ'])}
-  <div class="grid3">${up.map((r) => `<a class="ev-card" href="/tim-kiem?loai=${r.slug}"><span class="datebox"><strong>${r.next_lunar.day}/${r.next_lunar.month}</strong><span>Âm lịch</span></span><span><h3>${esc(r.name)}</h3><span class="sub">Dương lịch: ${WEEKDAY[new Date(r.next_date).getDay()]}, ${dateVN(r.next_date)}${r.days_left === 0 ? ' · hôm nay' : ` · còn ${r.days_left} ngày`}</span><br><span class="go">Bắt đầu chuẩn bị →</span></span></a>`).join('')}</div>
+  <div class="grid3">${up.map((r) => `<a class="ev-card" href="/tim-kiem?loai=${r.slug}"><span class="datebox"><strong>${r.next_lunar.day} - ${r.next_lunar.month}</strong><span>Âm lịch</span></span><span class="txt"><h3>${esc(r.name)}</h3><span class="sub">Dương lịch: ${WEEKDAY[new Date(r.next_date).getDay()]}, ${dateVN(r.next_date)}</span><span class="go">${r.days_left === 0 ? 'Hôm nay' : `Còn ${r.days_left} ngày`} · Bắt đầu chuẩn bị →</span></span></a>`).join('')}</div>
 </div></section>
 
-<section class="section" style="padding-top:8px"><div class="wrap">
+<section class="section" style="padding-top:48px"><div class="wrap">
   ${sectionHead('Khám phá', 'Khám phá theo dịp lễ', ['/nghi-le', 'Tất cả nghi lễ'])}
   <div class="grid3">${TOPICS.slice(0, 6).map(([, t, img, href]) => `<a class="topic" href="${href}"><div class="img"><img src="/img/${img}.jpg" alt="" loading="lazy"></div><h3>${t}</h3></a>`).join('')}</div>
 </div></section>
@@ -216,12 +216,12 @@ async function explore(req, url) {
     list = list.filter((r) => normalize(`${r.name} ${r.category} ${r.summary}`).includes(k) || r.slug === it.ritual);
   }
   if (region || diet) {
-    const vs = await db.select('ritual_variants', {});
+    const vs = await C.cachedSelect('ritual_variants', {});
     list = list.filter((r) => vs.some((v) => v.ritual_id === r.id && (!region || v.region === region) && (!diet || v.diet === diet)));
   }
   if (when === 'sap-toi') list = list.filter((r) => { const n = C.nextDateOf(r); return n && n.date - new Date() < 45 * 86400000; });
   if (when === 'gia-dinh-chon') list = list.filter((r) => r.recurrence === 'once');
-  const arts = await db.select('articles', { eq: { status: 'published' }, order: '-published_at', limit: 4 });
+  const arts = await C.cachedSelect('articles', { eq: { status: 'published' }, order: '-published_at', limit: 4 });
   const topicName = (TOPICS.find((t) => t[0] === topic) || [])[1];
   const body = `${pageHero({ crumbs: [['/', 'Trang chủ'], ['', 'Khám phá nghi lễ']], title: 'Khám phá nghi lễ', lede: 'Tìm hiểu ý nghĩa, thời gian, lễ vật và cách thực hiện từng dịp lễ – có ghi rõ khác biệt giữa ba miền và nguồn tham khảo.' })}
 <section class="search-band"><div class="wrap"><form method="get" action="/nghi-le">
@@ -335,7 +335,7 @@ async function prayerDetail(req, url, slug) {
   return layout({ title: p.title, path: '/nghi-le', body, page: 'prayer' });
 }
 async function articles(req, url) {
-  const list = await db.select('articles', { eq: { status: 'published' }, order: '-published_at' });
+  const list = await C.cachedSelect('articles', { eq: { status: 'published' }, order: '-published_at' });
   const cat = url.searchParams.get('muc') || '';
   const shown = cat ? list.filter((a) => a.category === cat) : list;
   const cats = [...new Set(list.map((a) => a.category))];
@@ -346,7 +346,7 @@ async function articles(req, url) {
   return layout({ title: 'Câu chuyện văn hóa', path: '/nghi-le', body });
 }
 async function articleDetail(req, url, slug) {
-  const a = await db.one('articles', { eq: { slug, status: 'published' } });
+  const a = (await C.cachedSelect('articles', { eq: { status: 'published' }, order: '-published_at' })).find((x) => x.slug === slug) || null;
   if (!a) return null;
   const c = await C.catalog();
   const related = c.rituals.filter((r) => a.body.toLowerCase().includes(r.name.split(' (')[0].toLowerCase().replace('cúng ', ''))).slice(0, 2);
