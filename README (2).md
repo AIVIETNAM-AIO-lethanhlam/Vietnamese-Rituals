@@ -31,7 +31,7 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
    update public.profiles set role = 'admin' where email = 'email-cua-ban@gmail.com';
    ```
    Nhà cung cấp **không tự đăng ký**: họ gửi thông tin ở `/hop-tac`, admin tạo nhà cung cấp + tài khoản ở `/admin/hop-tac` hoặc `/admin/nha-cung-cap`.
-5. Toàn bộ migration `001` → `013` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
+5. Toàn bộ migration `001` → `015` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
 
 **Kiểm tra bảo mật (Supabase Advisors):** còn cảnh báo về các hàm RPC chạy quyền cao (SECURITY DEFINER) – đây là có chủ đích: hàm cho khách (gửi yêu cầu hợp tác, báo lỗi nội dung, danh sách chia sẻ bằng mã) tự kiểm tra đầu vào; hàm quản trị (tạo tài khoản, đổi trạng thái đơn, thống kê) tự kiểm tra quyền admin bên trong; đặt hàng lấy giá từ CSDL, không tin giá gửi lên. Nên bật thêm *Leaked password protection* trong Authentication → Settings.
 
@@ -43,6 +43,14 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
 - **Email báo đơn** gửi tới email của nhà cung cấp (kèm hình sản phẩm, thông tin giao hàng) qua [Resend](https://resend.com). Đặt biến `RESEND_API_KEY`, `MAIL_FROM` (email đã xác minh tên miền trên Resend), tùy chọn `MAIL_ADMIN` (nhận bản sao) và `PUBLIC_URL`. Chưa đặt thì đơn vẫn lưu, chỉ không gửi email – admin bấm "Gửi email NCC" sau.
 - **Nhà cung cấp** đăng nhập bằng tài khoản admin cấp → `/ban-hang` xem đơn của mình.
 - **Admin** đổi trạng thái ở `/admin/don-hang`: Đơn mới → Đã xác nhận → Đang giao → Đã hoàn thành (hoặc Đã hủy). Khách và nhà cung cấp thấy lịch sử đơn.
+
+## Viết bài (Câu chuyện văn hóa)
+
+- Trang quản trị → **Bài viết** (`/admin/bai-viet`): danh sách, lọc theo trạng thái, nút **Viết bài mới**.
+- Trình soạn: tiêu đề, kiểu đoạn (đoạn văn / tiêu đề lớn / tiêu đề nhỏ / trích dẫn), đậm, nghiêng, gạch chân, màu chữ, danh sách, canh lề, liên kết, chèn ảnh (tải lên hoặc dán đường dẫn, có mô tả và chú thích), ảnh bìa, chủ đề, tác giả, tóm tắt, đường dẫn, nguồn tham khảo.
+- **Lưu nháp → Gửi duyệt → Xuất bản**; bài đã đăng có **Gỡ xuống** và **Xóa**. Ctrl+S để lưu nhanh; bản đang viết được giữ tạm trên trình duyệt nếu lỡ đóng trang.
+- Không đổi màu thì chữ, tiêu đề, trích dẫn tự theo màu giao diện web. HTML được lọc an toàn trước khi hiển thị (`lib/html.js`).
+- Ảnh tải lên được thu nhỏ còn tối đa 1600px rồi lưu vào Supabase Storage, bucket `article-images` (migration `015`).
 
 ## Logo, hình ảnh, tên thương hiệu
 

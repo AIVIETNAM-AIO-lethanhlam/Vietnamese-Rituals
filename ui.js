@@ -62,7 +62,8 @@ const LOGO = `<img class="brand-logo" src="/img/logo.svg?v=${ASSET_V}" alt="" wi
 const RITUAL_IMG = { 'Ngày giỗ': 'dip-ngay-gio', 'Mùng Một & Rằm': 'dip-mung-mot-ram', 'Lễ Tết truyền thống': 'dip-le-tet', 'Nhập trạch': 'dip-nhap-trach', 'Khai trương': 'dip-khai-truong', 'Gia đình': 'dip-tho-cung' };
 const ritualImg = (r) => `/img/${RITUAL_IMG[r.category] || 'nl-ban-tho'}.jpg`;
 const ARTICLE_IMG = ['bv-hoa-sen', 'bv-mai-dinh', 'bv-ban-tho', 'nl-ban-tho'];
-const articleImg = (a, i = 0) => `/img/${ARTICLE_IMG[(a.id || i) % ARTICLE_IMG.length]}.jpg`;
+// Ảnh bìa: dùng ảnh admin tải lên nếu có, không thì ảnh mặc định theo bài
+const articleImg = (a, i = 0) => (a.cover_url ? esc(a.cover_url) : `/img/${ARTICLE_IMG[(a.id || i) % ARTICLE_IMG.length]}.jpg`);
 
 const NAV = [
   ['/', 'Trang chủ'],

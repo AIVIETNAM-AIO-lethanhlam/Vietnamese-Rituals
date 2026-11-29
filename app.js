@@ -438,8 +438,70 @@
     $$('.search-band select, .sort-box select, .market-search select, select[data-pretty-select]', root).forEach(prettySelect);
   }
 
+
+  // ---------- Ô chọn ngày hiển thị dd/mm/yyyy (ô ngày gốc của trình duyệt theo ngôn ngữ máy, thường là mm/dd/yyyy) ----------
+  // Ô gốc vẫn giữ name + giá trị yyyy-mm-dd để gửi form; người dùng gõ hoặc chọn trên lịch.
+  const CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+  const toVN = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.split('-').reverse().join('/') : '');
+  function prettyDate(inp) {
+    if (inp.dataset.prettyDate === 'on') return;
+    inp.dataset.prettyDate = 'on';
+    const wrap = document.createElement('div');
+    wrap.className = 'pdate';
+    inp.parentNode.insertBefore(wrap, inp);
+    const txt = document.createElement('input');
+    txt.type = 'text';
+    txt.inputMode = 'numeric';
+    txt.autocomplete = 'off';
+    txt.placeholder = 'dd/mm/yyyy';
+    txt.maxLength = 10;
+    txt.className = 'pdate-text';
+    // Nhãn <label for> trỏ sang ô gõ chữ
+    if (inp.id) { txt.id = inp.id; inp.id = inp.id + '-iso'; }
+    if (inp.required) txt.required = true;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pdate-btn';
+    btn.setAttribute('aria-label', 'Mở lịch chọn ngày');
+    btn.innerHTML = CAL_SVG;
+    wrap.append(txt, inp, btn);
+    inp.classList.add('pdate-native');
+    inp.tabIndex = -1;
+    inp.setAttribute('aria-hidden', 'true');
+    const fire = () => { inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); };
+    const fromNative = () => { txt.value = toVN(inp.value); txt.setCustomValidity(''); };
+    fromNative();
+    inp.addEventListener('change', fromNative);
+    txt.addEventListener('input', (e) => {
+      // Tự thêm dấu "/" khi gõ: 25122026 → 25/12/2026
+      let d = txt.value.replace(/\D/g, '').slice(0, 8);
+      if (e.inputType && e.inputType.startsWith('delete')) d = txt.value.replace(/[^\d/]/g, '');
+      else d = d.length > 4 ? `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}` : d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
+      txt.value = d;
+      const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(txt.value);
+      if (!txt.value) { if (inp.value) { inp.value = ''; fire(); } txt.setCustomValidity(''); return; }
+      if (!m) return;
+      const iso = `${m[3]}-${m[2]}-${m[1]}`;
+      const dt = new Date(iso + 'T00:00:00');
+      const valid = !isNaN(dt) && dt.getDate() === Number(m[1]) && dt.getMonth() + 1 === Number(m[2]);
+      const tooEarly = inp.min && iso < inp.min, tooLate = inp.max && iso > inp.max;
+      txt.setCustomValidity(!valid ? 'Ngày không hợp lệ' : tooEarly ? `Chọn từ ngày ${toVN(inp.min)} trở đi` : tooLate ? `Chọn trước ngày ${toVN(inp.max)}` : '');
+      if (valid && !tooEarly && !tooLate && inp.value !== iso) { inp.value = iso; fire(); }
+    });
+    txt.addEventListener('blur', () => { if (txt.validationMessage) txt.reportValidity(); });
+    btn.addEventListener('click', () => {
+      try { inp.showPicker(); } catch (e) { txt.focus(); }
+    });
+  }
+  function enhanceDates(root = document) {
+    $$('input[type=date]', root).forEach(prettyDate);
+  }
+
   // ---------- Hành vi chung trên mọi trang ----------
   function initCommon() {
+    enhanceDates();
+    // Ô ngày trong hộp thoại / nội dung vẽ sau cũng được đổi sang dd/mm/yyyy
+    new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) { if (n.matches('input[type=date]')) prettyDate(n); else if (n.querySelector('input[type=date]')) enhanceDates(n); } }))).observe(document.body, { childList: true, subtree: true });
     enhanceSelects();
     Cart.badge();
     // Báo thông tin chưa đúng
@@ -535,7 +597,7 @@
     $('[data-signout]', slot).addEventListener('click', () => Auth.signOut());
   }
 
-  window.App = { enhanceSelects, prettySelect, Cart, accessToken, toggleFav, CFG, sb, API, Auth, $, $$, esc, vnd, pad, isoDate, dateVN, WEEKDAY, LUNAR_MONTH, REGION, today, daysBetween, pageData, post, toast, dialog, formData, loginPrompt, errorBox, nextOfEvent, lunarText, eventDialog, createPlanFrom, stateHolidays, customaryOn, RECURRENCE_TEXT, remindLabel };
+  window.App = { enhanceDates, prettyDate, enhanceSelects, prettySelect, Cart, accessToken, toggleFav, CFG, sb, API, Auth, $, $$, esc, vnd, pad, isoDate, dateVN, WEEKDAY, LUNAR_MONTH, REGION, today, daysBetween, pageData, post, toast, dialog, formData, loginPrompt, errorBox, nextOfEvent, lunarText, eventDialog, createPlanFrom, stateHolidays, customaryOn, RECURRENCE_TEXT, remindLabel };
 
   document.addEventListener('DOMContentLoaded', async () => {
     await Auth.init().catch(() => null);

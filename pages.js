@@ -411,6 +411,10 @@
     // Gửi form: bỏ các ô trống để URL gọn
     $$('form.filters, .market-search form').forEach((f) => f.addEventListener('submit', () => {
       [...f.elements].forEach((i) => { if ((i.tagName === 'INPUT' || i.tagName === 'SELECT') && !i.value) i.disabled = true; });
+      // Thanh giá ở hai đầu (0đ / 10 triệu) nghĩa là không giới hạn → không đưa lên URL
+      const lo = f.querySelector('input[name="gia-tu"]'), hi = f.querySelector('input[name="gia-den"]');
+      if (lo && Number(lo.value) <= 0) lo.disabled = true;
+      if (hi && Number(hi.value) >= Number(hi.max)) hi.disabled = true;
       try { sessionStorage.setItem('nlv-market-scroll', String(window.scrollY)); } catch (e) { /* bỏ qua */ }
     }));
     // Giữ nguyên vị trí cuộn sau khi lọc, để người dùng không bị đưa về đầu trang
@@ -424,9 +428,47 @@
     const apply = () => (form.requestSubmit ? form.requestSubmit() : form.submit());
     form.addEventListener('change', (e) => {
       if (e.target.matches('input[type=checkbox], input[type=radio]')) apply();
-      else if (e.target.matches('input[type=number]')) apply();
+      else if (e.target.matches('input[type=number], input[type=range]')) apply();
     });
     form.setAttribute('aria-description', 'Kết quả cập nhật ngay khi bạn chọn');
+    // Thanh trượt giá hai đầu: kéo để chọn khoảng, thả chuột là lọc
+    const pr = $('[data-price-range]', form);
+    if (pr) {
+      const MAX = Number(pr.dataset.max);
+      const [lo, hi] = $$('input[type=range]', pr);
+      const fill = $('.pr-fill', pr);
+      const paint = (moved) => {
+        const STEP = Number(lo.step) || 50000;
+        let a = Number(lo.value), b = Number(hi.value);
+        // Hai nút không vượt qua nhau, luôn cách nhau ít nhất 1 bước giá
+        if (b - a < STEP) {
+          if (moved === hi) { b = Math.max(STEP, b); a = Math.max(0, b - STEP); lo.value = a; hi.value = b; }
+          else { a = Math.min(MAX - STEP, a); b = a + STEP; lo.value = a; hi.value = b; }
+        }
+        fill.style.left = (a / MAX) * 100 + '%';
+        fill.style.right = 100 - (b / MAX) * 100 + '%';
+        $('[data-lo]', pr).textContent = vnd(a);
+        $('[data-hi]', pr).textContent = vnd(b);
+        lo.setAttribute('aria-valuetext', vnd(a));
+        hi.setAttribute('aria-valuetext', vnd(b));
+      };
+      // Bấm vào thanh: chọn nút gần điểm bấm nhất (khi hai nút sát nhau vẫn kéo đúng nút)
+      const pickNearest = (e) => {
+        if (e.buttons) return; // đang kéo thì giữ nguyên nút
+        const r = e.currentTarget.getBoundingClientRect();
+        const v = Math.max(0, Math.min(1, (e.clientX - r.left - 11) / (r.width - 22))) * MAX; // 11px = nửa nút kéo
+        const dl = Math.abs(v - Number(lo.value)), dh = Math.abs(v - Number(hi.value));
+        const pickLo = dl < dh || (dl === dh && v < Number(lo.value));
+        lo.style.zIndex = pickLo ? 5 : 3;
+        hi.style.zIndex = pickLo ? 3 : 5;
+      };
+      // Rê chuột trên thanh là đã chọn sẵn nút gần nhất, để lúc bấm kéo đúng nút
+      $('.pr-track', pr).addEventListener('pointermove', pickNearest);
+      $('.pr-track', pr).addEventListener('pointerenter', pickNearest);
+      lo.addEventListener('input', () => paint(lo));
+      hi.addEventListener('input', () => paint(hi));
+      paint();
+    }
   };
 
   // ================= Chi tiết sản phẩm: ảnh, quy cách, số lượng, thêm vào giỏ =================
@@ -1029,6 +1071,393 @@
     });
   };
 
+  // ================= Bài viết: danh sách + trình soạn thảo cho quản trị viên / biên tập viên =================
+  const ART_ST = { draft: ['Nháp', ''], review: ['Chờ duyệt', 'review'], published: ['Đã xuất bản', 'pub'] };
+  const artPill = (s) => `<span class="art-st ${ART_ST[s]?.[1] || ''}">${ART_ST[s]?.[0] || s}</span>`;
+  const DEFAULT_COVER = ['bv-hoa-sen', 'bv-mai-dinh', 'bv-ban-tho', 'nl-ban-tho'];
+  const coverOf = (a) => a.cover_url || `/img/${DEFAULT_COVER[(a.id || 0) % DEFAULT_COVER.length]}.jpg`;
+
+  Pages['admin-articles'] = async () => {
+    const el = app();
+    if (!guardEditor(el)) return;
+    let list = [];
+    let filter = qs('tt') || '';
+    let q = '';
+    const render = () => {
+      const counts = {};
+      list.forEach((a) => (counts[a.status] = (counts[a.status] || 0) + 1));
+      const rows = list.filter((a) => (!filter || a.status === filter) && (!q || `${a.title} ${a.category || ''} ${a.author || ''}`.toLowerCase().includes(q)));
+      $('[data-list]', el).innerHTML = `<div class="fchips" role="group" aria-label="Lọc theo trạng thái" style="margin-bottom:14px"><button class="fchip${filter ? '' : ' on'}" data-f="">Tất cả (${list.length})</button>${Object.entries(ART_ST).map(([k, [t]]) => `<button class="fchip${filter === k ? ' on' : ''}" data-f="${k}">${t} (${counts[k] || 0})</button>`).join('')}</div>
+        ${rows.length ? `<div class="table-scroll"><table class="data art-table"><thead><tr><th>Bài viết</th><th>Chủ đề</th><th>Trạng thái</th><th>Ngày đăng</th><th>Cập nhật</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>${rows.map((a) => `<tr>
+          <td><a class="art-row" href="/admin/bai-viet/${a.id}"><img src="${esc(coverOf(a))}" alt=""><span><strong>${esc(a.title)}</strong><span class="small muted">${esc(a.excerpt || '').slice(0, 90)}${(a.excerpt || '').length > 90 ? '…' : ''}</span></span></a></td>
+          <td>${esc(a.category || '—')}</td><td>${artPill(a.status)}</td><td>${a.published_at ? dateVN(a.published_at) : '—'}</td><td>${a.updated_at ? dateVN(a.updated_at) : '—'}</td>
+          <td style="white-space:nowrap"><a class="linkish small" href="/admin/bai-viet/${a.id}">Sửa</a>${a.status === 'published' ? ` · <a class="linkish small" href="/bai-viet/${esc(a.slug)}" target="_blank" rel="noopener">Xem</a>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+          : `<div class="empty-f"><h3>${list.length ? 'Không có bài phù hợp' : 'Chưa có bài viết nào'}</h3><p>Bài viết “Đã xuất bản” hiện ở mục Câu chuyện văn hóa trên web.</p><a class="btn" href="/admin/bai-viet/moi">Viết bài mới</a></div>`}`;
+    };
+    el.innerHTML = `<div class="section-head"><h1 style="margin:0">Bài viết</h1><div class="head-btns"><a class="btn" href="/admin/bai-viet/moi">Viết bài mới</a></div></div>
+      <div class="row" style="margin-bottom:12px"><div class="field" style="margin:0;flex:1;max-width:420px"><label for="aq" class="sr-only">Tìm bài viết</label><input id="aq" type="search" placeholder="Tìm theo tiêu đề, chủ đề, tác giả" data-q></div></div>
+      <div data-list></div>`;
+    list = await API.select('articles', { order: '-updated_at' });
+    render();
+    el.addEventListener('click', (e) => { const f = e.target.closest('[data-f]'); if (f) { filter = f.dataset.f; render(); } });
+    el.addEventListener('input', (e) => { if (e.target.matches('[data-q]')) { q = e.target.value.trim().toLowerCase(); render(); } });
+  };
+
+  // Thu nhỏ ảnh trước khi tải lên (tối đa 1600px, JPEG) để trang tải nhanh
+  async function shrinkImage(file, max = 1600) {
+    if (file.type === 'image/gif') return file;
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k);
+      c.height = Math.round(img.naturalHeight * k);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      return await new Promise((ok) => c.toBlob((b) => ok(b || file), 'image/jpeg', 0.85));
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function uploadArticleImage(file) {
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) throw new Error('Chỉ nhận ảnh JPG, PNG, WebP hoặc GIF');
+    if (file.size > 15 * 1024 * 1024) throw new Error('Ảnh lớn quá 15MB, hãy chọn ảnh nhỏ hơn');
+    const blob = await shrinkImage(file);
+    if (blob.size > 5 * 1024 * 1024) throw new Error('Ảnh sau khi nén vẫn lớn hơn 5MB');
+    if (App.sb) {
+      const ext = blob.type === 'image/gif' ? 'gif' : 'jpg';
+      const path = `${new Date().toISOString().slice(0, 7)}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error } = await App.sb.storage.from('article-images').upload(path, blob, { contentType: blob.type || 'image/jpeg', cacheControl: '31536000', upsert: false });
+      if (error) throw new Error('Không tải được ảnh: ' + error.message);
+      return App.sb.storage.from('article-images').getPublicUrl(path).data.publicUrl;
+    }
+    // Chế độ demo: lưu ảnh ngay trong bài
+    return await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
+  }
+
+  const TEXT_COLORS = [['#3F1809', 'Nâu đậm'], ['#A54B18', 'Nâu đồng'], ['#A3261B', 'Đỏ son'], ['#B7791F', 'Vàng đồng'], ['#4A6B3A', 'Xanh rêu'], ['#2F5D7C', 'Xanh lam'], ['#6B5B4E', 'Xám nâu']];
+  const RESET_COLOR = 'rgb(1, 2, 3)';
+  const plainToHtml = (t) => String(t || '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+
+  Pages['admin-article-edit'] = async () => {
+    const el = app();
+    if (!guardEditor(el)) return;
+    const { categories = [] } = pageData();
+    const idPart = location.pathname.split('/').pop();
+    let a = { status: 'draft', title: '', slug: '', category: '', author: Auth.user.display_name || '', excerpt: '', body: '', sources: [], sponsored: false, cover_url: '' };
+    if (idPart !== 'moi') {
+      const found = await API.one('articles', { eq: { id: Number(idPart) } });
+      if (!found) { el.innerHTML = '<div class="empty-f"><h3>Không tìm thấy bài viết</h3><p>Bài có thể đã bị xóa.</p><a class="btn" href="/admin/bai-viet">Về danh sách bài viết</a></div>'; return; }
+      a = found;
+    }
+    const allCats = [...new Set([...categories, ...(await API.select('articles', { select: 'category' }).catch(() => [])).map((x) => x.category).filter(Boolean)])];
+    const DRAFT_KEY = 'nlv-article-draft-' + (a.id || 'moi');
+    let local = null;
+    try { local = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { local = null; }
+    const bodyHtml = /^\s*</.test(a.body || '') ? a.body : plainToHtml(a.body);
+    const srcText = (a.sources || []).map((s) => [s.title, s.url].filter(Boolean).join(' | ')).join('\n');
+    const TB = (cmd, label, svg, extra = '') => `<button type="button" class="tb" data-cmd="${cmd}" ${extra} aria-label="${label}" title="${label}">${svg}</button>`;
+    const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    el.innerHTML = `<div class="art-editor">
+      <div class="art-top"><a class="small" href="/admin/bai-viet">← Danh sách bài viết</a><span class="art-save-state small muted" data-state aria-live="polite">${a.id ? `Đã lưu · ${artPill(a.status)}` : 'Bài mới, chưa lưu'}</span></div>
+      <div class="art-grid">
+        <div class="art-main">
+          <label for="art-title" class="sr-only">Tiêu đề</label>
+          <textarea id="art-title" class="art-title" rows="1" placeholder="Tiêu đề bài viết" maxlength="200">${esc(a.title)}</textarea>
+          <div class="art-toolbar" role="toolbar" aria-label="Định dạng nội dung">
+            <label class="sr-only" for="tb-block">Kiểu đoạn</label>
+            <select id="tb-block" class="tb-block" data-block><option value="p">Đoạn văn</option><option value="h2">Tiêu đề lớn</option><option value="h3">Tiêu đề nhỏ</option><option value="blockquote">Trích dẫn</option></select>
+            <span class="tb-sep"></span>
+            ${TB('bold', 'In đậm (Ctrl+B)', I('<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/>'))}
+            ${TB('italic', 'In nghiêng (Ctrl+I)', I('<path d="M14 5h-4M14 19h-4M14 5l-4 14"/>'))}
+            ${TB('underline', 'Gạch chân (Ctrl+U)', I('<path d="M7 4v7a5 5 0 0 0 10 0V4M5 20h14"/>'))}
+            ${TB('strikeThrough', 'Gạch ngang', I('<path d="M5 12h14M16 7a4 3 0 0 0-4-2c-2.5 0-4 1.3-4 3M8 17a4 3 0 0 0 4 2c2.5 0 4-1.3 4-3"/>'))}
+            <span class="tb-color"><button type="button" class="tb" data-color-open aria-haspopup="true" aria-expanded="false" aria-label="Màu chữ" title="Màu chữ">${I('<path d="M6 18 12 5l6 13M8.5 13h7"/>')}<span class="tb-swatch" data-swatch></span></button>
+              <div class="tb-pop" hidden role="menu" aria-label="Chọn màu chữ"><button type="button" role="menuitem" class="tb-reset" data-color="">Màu mặc định</button><div class="tb-swatches">${TEXT_COLORS.map(([c, n]) => `<button type="button" role="menuitem" data-color="${c}" style="background:${c}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div></span>
+            <span class="tb-sep"></span>
+            ${TB('insertUnorderedList', 'Danh sách chấm', I('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/>'))}
+            ${TB('insertOrderedList', 'Danh sách số', I('<path d="M10 6h10M10 12h10M10 18h10M4 5h1.5v4M4 9h3M4 15.5c0-1 .8-1.5 1.5-1.5S7 14.5 7 15.3c0 1-3 1.7-3 3.2h3"/>'))}
+            ${TB('justifyLeft', 'Canh trái', I('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>'))}
+            ${TB('justifyCenter', 'Canh giữa', I('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>'))}
+            <span class="tb-sep"></span>
+            ${TB('link', 'Chèn liên kết', I('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'))}
+            ${TB('image', 'Chèn ảnh', I('<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-5 4 4 2.5-2.5L20 18"/>'))}
+            ${TB('insertHorizontalRule', 'Đường kẻ ngang', I('<path d="M4 12h16"/>'))}
+            <span class="tb-sep"></span>
+            ${TB('removeFormat', 'Xóa định dạng', I('<path d="M6 5h12M12 5l-3 14M4 20l16-16"/>'))}
+            ${TB('undo', 'Hoàn tác (Ctrl+Z)', I('<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>'))}
+            ${TB('redo', 'Làm lại (Ctrl+Y)', I('<path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/>'))}
+          </div>
+          <div class="art-body article-body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Nội dung bài viết" data-body spellcheck="true">${bodyHtml || '<p><br></p>'}</div>
+          <p class="hint">Mẹo: chọn “Tiêu đề lớn / Tiêu đề nhỏ” để chia mục. Nếu không đổi màu, chữ và tiêu đề tự dùng màu của giao diện web. Dán chữ từ nơi khác sẽ được giữ nguyên đoạn, bỏ định dạng lạ.</p>
+        </div>
+        <aside class="art-side">
+          <div class="fcard"><h3>Xuất bản</h3>
+            <p class="small" style="margin:0 0 12px">Trạng thái: ${artPill(a.status)}${a.published_at ? `<br><span class="muted">Đăng ngày ${dateVN(a.published_at)}</span>` : ''}</p>
+            <div class="art-actions">
+              <button class="btn light" type="button" data-save="draft">Lưu nháp</button>
+              <button class="btn light" type="button" data-preview>Xem trước</button>
+              ${a.status !== 'review' && a.status !== 'published' ? '<button class="btn light" type="button" data-save="review">Gửi duyệt</button>' : ''}
+              <button class="btn" type="button" data-save="published">${a.status === 'published' ? 'Cập nhật bài đã đăng' : 'Xuất bản'}</button>
+              ${a.status === 'published' ? `<button class="btn quiet" type="button" data-save="draft-unpublish">Gỡ xuống (về nháp)</button><a class="btn quiet" href="/bai-viet/${esc(a.slug)}" target="_blank" rel="noopener">Xem trên web</a>` : ''}
+            </div>
+            ${a.id ? '<button class="linkish small art-del" type="button" data-delete>Xóa bài viết</button>' : ''}
+          </div>
+          <div class="fcard"><h3>Ảnh bìa</h3>
+            <div class="art-cover" data-cover>${a.cover_url ? `<img src="${esc(a.cover_url)}" alt="">` : '<span class="small muted">Chưa có ảnh bìa – web sẽ dùng ảnh mặc định.</span>'}</div>
+            <div class="row" style="gap:8px;margin-top:10px"><label class="btn small light" style="cursor:pointer;margin:0">Tải ảnh lên<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-cover-file hidden></label><button class="btn small quiet" type="button" data-cover-url>Dán đường dẫn</button>${a.cover_url ? '<button class="btn small quiet" type="button" data-cover-clear>Bỏ ảnh</button>' : ''}</div>
+            <p class="hint">Nên dùng ảnh ngang, tỉ lệ khoảng 16:9.</p>
+          </div>
+          <div class="fcard"><h3>Thông tin bài</h3>
+            <div class="field"><label for="art-cat">Chủ đề</label><input id="art-cat" list="art-cats" value="${esc(a.category || '')}" placeholder="Chọn hoặc gõ chủ đề mới"><datalist id="art-cats">${allCats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></div>
+            <div class="field"><label for="art-author">Tác giả</label><input id="art-author" value="${esc(a.author || '')}"></div>
+            <div class="field"><label for="art-excerpt">Tóm tắt (hiện ở thẻ bài viết)</label><textarea id="art-excerpt" rows="3" maxlength="300">${esc(a.excerpt || '')}</textarea><p class="hint" data-excerpt-count></p></div>
+            <div class="field"><label for="art-slug">Đường dẫn</label><div class="slug-row"><span>/bai-viet/</span><input id="art-slug" value="${esc(a.slug || '')}" placeholder="tự tạo từ tiêu đề"></div></div>
+            <div class="field"><label for="art-src">Nguồn tham khảo (mỗi dòng: tên | đường dẫn)</label><textarea id="art-src" rows="3" placeholder="Việt Nam phong tục – Phan Kế Bính&#10;Bài báo | https://…">${esc(srcText)}</textarea></div>
+            <label class="check"><input type="checkbox" id="art-spons"${a.sponsored ? ' checked' : ''}> Nội dung tài trợ</label>
+          </div>
+        </aside>
+      </div></div>`;
+
+    const title = $('#art-title'), ed = $('[data-body]'), slugIn = $('#art-slug'), excerpt = $('#art-excerpt');
+    let coverUrl = a.cover_url || '';
+    let dirty = false;
+    let slugTouched = !!a.slug;
+    const setState = (t) => { $('[data-state]').innerHTML = t; };
+    const fitTitle = () => { title.style.height = 'auto'; title.style.height = title.scrollHeight + 'px'; };
+    fitTitle();
+    try { document.execCommand('defaultParagraphSeparator', false, 'p'); document.execCommand('styleWithCSS', false, false); } catch (e) { /* trình duyệt cũ */ }
+    const countEx = () => { $('[data-excerpt-count]').textContent = `${excerpt.value.length}/300 ký tự`; };
+    countEx();
+
+    // Bản nháp chưa lưu trên máy (khi lỡ đóng trang)
+    if (local && local.savedAt > new Date(a.updated_at || 0).getTime() && (local.body !== bodyHtml || local.title !== a.title)) {
+      const { value } = await dialog('Có bản nháp chưa lưu', `<p>Trình duyệt còn giữ bản bạn đang viết dở lúc ${new Date(local.savedAt).toLocaleString('vi-VN')}. Khôi phục bản đó?</p>`, [{ label: 'Bỏ bản nháp', value: 'drop' }, { label: 'Khôi phục', value: 'ok', primary: true }]);
+      if (value === 'ok') { title.value = local.title; ed.innerHTML = local.body; excerpt.value = local.excerpt || ''; fitTitle(); dirty = true; setState('Đã khôi phục bản nháp – nhớ bấm Lưu'); }
+      else localStorage.removeItem(DRAFT_KEY);
+    }
+    const markDirty = () => {
+      dirty = true;
+      setState('Có thay đổi chưa lưu');
+      clearTimeout(markDirty.t);
+      markDirty.t = setTimeout(() => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: title.value, body: ed.innerHTML, excerpt: excerpt.value, savedAt: Date.now() })); } catch (e) { /* bộ nhớ đầy */ } }, 800);
+    };
+    window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+    title.addEventListener('input', () => { fitTitle(); if (!slugTouched) slugIn.value = slugify(title.value); markDirty(); });
+    title.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ed.focus(); } });
+    slugIn.addEventListener('input', () => { slugTouched = true; markDirty(); });
+    excerpt.addEventListener('input', () => { countEx(); markDirty(); });
+    $$('.art-side input, .art-side textarea').forEach((i) => i.addEventListener('change', markDirty));
+    ed.addEventListener('input', markDirty);
+
+    // ----- Thanh công cụ -----
+    let saved = null;
+    const keepSel = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) saved = s.getRangeAt(0).cloneRange(); };
+    const restoreSel = () => { ed.focus(); if (saved) { const s = getSelection(); s.removeAllRanges(); s.addRange(saved); } };
+    document.addEventListener('selectionchange', () => {
+      keepSel();
+      const s = getSelection();
+      if (!s.rangeCount || !ed.contains(s.anchorNode)) return;
+      let n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
+      const blk = n.closest('h2, h3, blockquote, p, li');
+      $('[data-block]').value = blk && ['h2', 'h3', 'blockquote'].includes(blk.tagName.toLowerCase()) ? blk.tagName.toLowerCase() : 'p';
+      ['bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList', 'insertOrderedList', 'justifyCenter'].forEach((c) => { const b = $(`[data-cmd="${c}"]`); try { b.classList.toggle('on', document.queryCommandState(c)); b.setAttribute('aria-pressed', String(document.queryCommandState(c))); } catch (e) { /* bỏ qua */ } });
+    });
+    ['keyup', 'mouseup', 'input', 'focus'].forEach((ev) => ed.addEventListener(ev, keepSel));
+    const exec = (cmd, val = null) => {
+      const sel = getSelection();
+      if (sel.rangeCount && ed.contains(sel.anchorNode)) ed.focus(); else restoreSel();
+      // Đậm/nghiêng dùng thẻ <b>/<i>; riêng màu chữ dùng style để giữ đúng mã màu
+      const css = cmd === 'foreColor';
+      if (css) document.execCommand('styleWithCSS', false, true);
+      document.execCommand(cmd, false, val);
+      if (css) document.execCommand('styleWithCSS', false, false);
+      keepSel();
+      markDirty();
+    };
+    $('[data-block]').addEventListener('change', (e) => exec('formatBlock', `<${e.target.value}>`));
+    const colorPop = $('.tb-pop');
+    $('.art-toolbar').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); }); // giữ vùng chọn khi bấm nút
+    $('.art-toolbar').addEventListener('click', async (e) => {
+      if (e.target.closest('[data-color-open]')) { colorPop.hidden = !colorPop.hidden; $('[data-color-open]').setAttribute('aria-expanded', String(!colorPop.hidden)); return; }
+      const col = e.target.closest('[data-color]');
+      if (col) {
+        colorPop.hidden = true;
+        if (col.dataset.color) { exec('foreColor', col.dataset.color); $('[data-swatch]').style.background = col.dataset.color; }
+        else {
+          // Về màu mặc định của giao diện: tô màu đánh dấu rồi gỡ thẻ màu đó
+          exec('foreColor', RESET_COLOR);
+          $$('span[style], font[color]', ed).forEach((s) => {
+            const c = s.style.color || s.getAttribute('color');
+            if (c && c.replace(/\s/g, '') === RESET_COLOR.replace(/\s/g, '') || (s.getAttribute('color') || '').toLowerCase() === '#010203') {
+              s.style.color = '';
+              s.removeAttribute('color');
+              if (!s.getAttribute('style') && !s.attributes.length) s.replaceWith(...s.childNodes);
+            }
+          });
+          $('[data-swatch]').style.background = '';
+        }
+        return;
+      }
+      const b = e.target.closest('[data-cmd]');
+      if (!b) return;
+      const cmd = b.dataset.cmd;
+      if (cmd === 'link') {
+        keepSel();
+        const { value, form } = await dialog('Chèn liên kết', '<div class="field"><label for="lk-url">Đường dẫn</label><input id="lk-url" name="url" type="url" placeholder="https://…" required></div><p class="hint">Bôi đen chữ trước khi bấm để gắn liên kết vào chữ đó.</p>', [{ label: 'Hủy', value: null }, { label: 'Chèn', value: 'ok', primary: true }]);
+        if (!value) return;
+        let url = formData(form).url.trim();
+        if (!url) return;
+        if (!/^(https?:\/\/|\/|mailto:|tel:)/i.test(url)) url = 'https://' + url;
+        restoreSel();
+        if (getSelection().isCollapsed) document.execCommand('insertHTML', false, `<a href="${esc(url)}">${esc(url)}</a>`);
+        else document.execCommand('createLink', false, url);
+        markDirty();
+        return;
+      }
+      if (cmd === 'image') {
+        keepSel();
+        const { value, form } = await dialog('Chèn ảnh', `<div class="field"><label for="im-file">Chọn ảnh từ máy</label><input id="im-file" name="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></div><div class="field"><label for="im-url">hoặc dán đường dẫn ảnh</label><input id="im-url" name="url" type="url" placeholder="https://…"></div><div class="field"><label for="im-alt">Mô tả ảnh (cho người dùng trình đọc màn hình)</label><input id="im-alt" name="alt" placeholder="Ví dụ: Mâm ngũ quả miền Nam"></div><div class="field"><label for="im-cap">Chú thích dưới ảnh (không bắt buộc)</label><input id="im-cap" name="cap"></div><p class="form-error small" role="alert" hidden></p>`, [{ label: 'Hủy', value: null }, { label: 'Chèn ảnh', value: 'ok', primary: true }]);
+        if (!value) return;
+        const f = formData(form);
+        const file = form.querySelector('[name=file]').files[0];
+        let src = (f.url || '').trim();
+        try {
+          if (file) { toast('Đang tải ảnh lên…'); src = await uploadArticleImage(file); }
+          if (!src) return toast('Chưa chọn ảnh', 3000);
+          restoreSel();
+          document.execCommand('insertHTML', false, `<figure><img src="${esc(src)}" alt="${esc(f.alt || '')}">${f.cap ? `<figcaption>${esc(f.cap)}</figcaption>` : ''}</figure><p><br></p>`);
+          markDirty();
+        } catch (x) { toast(x.message, 5000); }
+        return;
+      }
+      exec(cmd);
+    });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.tb-color')) colorPop.hidden = true; });
+    // Dán: giữ chữ và xuống dòng, bỏ định dạng lạ từ trang khác
+    ed.addEventListener('paste', (e) => {
+      const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+      if (files.length) {
+        e.preventDefault();
+        (async () => { for (const f of files) { try { const src = await uploadArticleImage(f); document.execCommand('insertHTML', false, `<figure><img src="${esc(src)}" alt=""></figure><p><br></p>`); markDirty(); } catch (x) { toast(x.message, 5000); } } })();
+        return;
+      }
+      const t = e.clipboardData?.getData('text/plain');
+      if (t == null) return;
+      e.preventDefault();
+      const html = t.includes('\n\n') || t.includes('\n') ? t.replace(/\r/g, '').split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('') : esc(t);
+      document.execCommand('insertHTML', false, html);
+    });
+    ed.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(a.status === 'published' ? 'published' : 'draft'); }
+      // Enter ở dòng trống trong trích dẫn / tiêu đề → quay về đoạn văn thường
+      if (e.key === 'Enter' && !e.shiftKey) {
+        const sel = getSelection();
+        const n = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+        const blk = n && n.closest('blockquote, h2, h3, h4');
+        if (blk && ed.contains(blk)) {
+          const lineEmpty = !(n.closest('p, blockquote, h2, h3, h4') || blk).textContent.trim();
+          if (blk.tagName === 'BLOCKQUOTE' && lineEmpty) { e.preventDefault(); document.execCommand('formatBlock', false, '<p>'); markDirty(); }
+          else if (blk.tagName !== 'BLOCKQUOTE' && sel.isCollapsed) {
+            // Hết tiêu đề → dòng mới là đoạn văn
+            const r = sel.getRangeAt(0).cloneRange(); r.selectNodeContents(blk); r.setStart(sel.anchorNode, sel.anchorOffset);
+            if (!r.toString().length) { e.preventDefault(); const p = document.createElement('p'); p.innerHTML = '<br>'; blk.after(p); const nr = document.createRange(); nr.setStart(p, 0); sel.removeAllRanges(); sel.addRange(nr); markDirty(); }
+          }
+        }
+      }
+    });
+
+    // ----- Ảnh bìa -----
+    const showCover = () => {
+      $('[data-cover]').innerHTML = coverUrl ? `<img src="${esc(coverUrl)}" alt="">` : '<span class="small muted">Chưa có ảnh bìa – web sẽ dùng ảnh mặc định.</span>';
+    };
+    $('[data-cover-file]').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try { setState('Đang tải ảnh bìa…'); coverUrl = await uploadArticleImage(file); showCover(); markDirty(); } catch (x) { toast(x.message, 5000); setState('Có thay đổi chưa lưu'); }
+      e.target.value = '';
+    });
+    $('.art-side').addEventListener('click', async (e) => {
+      if (e.target.closest('[data-cover-url]')) {
+        const { value, form } = await dialog('Ảnh bìa từ đường dẫn', `<div class="field"><label for="cv-url">Đường dẫn ảnh</label><input id="cv-url" name="url" type="url" value="${esc(coverUrl)}" placeholder="https://… hoặc /img/ten-anh.jpg"></div>`, [{ label: 'Hủy', value: null }, { label: 'Dùng ảnh này', value: 'ok', primary: true }]);
+        if (value) { coverUrl = formData(form).url.trim(); showCover(); markDirty(); }
+      }
+      if (e.target.closest('[data-cover-clear]')) { coverUrl = ''; showCover(); markDirty(); }
+    });
+
+    // ----- Lưu / xuất bản / xem trước / xóa -----
+    const collect = () => {
+      // Dọn đoạn trống ở cuối
+      const body = ed.innerHTML.replace(/(<p><br><\/p>\s*)+$/, '').trim();
+      return {
+        title: title.value.trim(),
+        slug: (slugIn.value.trim() || slugify(title.value)).slice(0, 120),
+        category: $('#art-cat').value.trim() || null,
+        author: $('#art-author').value.trim() || null,
+        excerpt: excerpt.value.trim() || null,
+        body,
+        cover_url: coverUrl || null,
+        sources: lines($('#art-src').value).map((l) => { const [t, u] = l.split('|').map((x) => x.trim()); return /^https?:\/\//.test(t) && !u ? { title: t, url: t } : { title: t, url: u || null }; }),
+        sponsored: $('#art-spons').checked,
+      };
+    };
+    const save = async (mode) => {
+      const row = collect();
+      const textLen = ed.innerText.replace(/\s+/g, ' ').trim().length;
+      if (!row.title) { toast('Bài viết cần có tiêu đề', 4000); title.focus(); return; }
+      if (mode === 'published' && textLen < 50) { toast('Nội dung còn quá ngắn để xuất bản', 4000); ed.focus(); return; }
+      if (mode === 'published' && !row.excerpt) row.excerpt = ed.innerText.replace(/\s+/g, ' ').trim().slice(0, 180) + (textLen > 180 ? '…' : '');
+      // Đường dẫn trùng với bài khác → thêm số
+      let slug = row.slug || 'bai-viet';
+      for (let n = 2; ; n++) {
+        const other = await API.one('articles', { eq: { slug } }).catch(() => null);
+        if (!other || other.id === a.id) break;
+        slug = `${row.slug}-${n}`;
+      }
+      row.slug = slug;
+      const status = mode === 'draft-unpublish' ? 'draft' : mode === 'draft' && a.status !== 'draft' ? a.status : mode;
+      row.status = status;
+      if (status === 'published' && !a.published_at) row.published_at = new Date().toISOString();
+      row.updated_at = new Date().toISOString();
+      $$('.art-actions button').forEach((b) => (b.disabled = true));
+      setState('Đang lưu…');
+      try {
+        if (a.id) await API.update('articles', { eq: { id: a.id } }, row);
+        else { const [ins] = await API.insert('articles', row); a.id = ins.id; }
+        a = { ...a, ...row };
+        dirty = false;
+        try { localStorage.removeItem(DRAFT_KEY); localStorage.removeItem('nlv-article-draft-moi'); } catch (e) { /* bỏ qua */ }
+        await refreshCache();
+        toast(status === 'published' ? (mode === 'published' && row.published_at ? 'Đã xuất bản bài viết' : 'Đã cập nhật bài trên web') : mode === 'draft-unpublish' ? 'Đã gỡ bài xuống, chuyển về nháp' : status === 'review' ? 'Đã gửi duyệt' : 'Đã lưu nháp');
+        if (location.pathname.endsWith('/moi') || mode === 'published' || mode === 'draft-unpublish' || mode === 'review') { location.href = '/admin/bai-viet/' + a.id; return; }
+        setState(`Đã lưu lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} · ${artPill(a.status)}`);
+      } catch (x) {
+        toast(x.message, 5000);
+        setState('Chưa lưu được – thử lại');
+      } finally { $$('.art-actions button').forEach((b) => (b.disabled = false)); }
+    };
+    $('.art-side').addEventListener('click', async (e) => {
+      const s = e.target.closest('[data-save]');
+      if (s) return save(s.dataset.save);
+      if (e.target.closest('[data-preview]')) {
+        const row = collect();
+        const out = await post('/api/article/preview', { body: row.body }).catch(() => ({ html: '' }));
+        await dialog('Xem trước', `<div class="art-preview"><p class="eyebrow">${esc(row.category || 'Chưa chọn chủ đề')}</p><h1>${esc(row.title || 'Chưa có tiêu đề')}</h1><img class="cover" src="${esc(coverUrl || coverOf(a))}" alt=""><div class="article"><div class="article-body">${out.html}</div></div></div>`, [{ label: 'Đóng', value: null, primary: true }]);
+        return;
+      }
+      if (e.target.closest('[data-delete]')) {
+        const c = await dialog('Xóa bài viết?', `<p>“${esc(a.title)}” sẽ bị xóa vĩnh viễn${a.status === 'published' ? ' và gỡ khỏi web' : ''}. Không thể khôi phục.</p>`, [{ label: 'Giữ lại', value: null }, { label: 'Xóa vĩnh viễn', value: 'y', danger: true }]);
+        if (!c.value) return;
+        await API.remove('articles', { eq: { id: a.id } });
+        dirty = false;
+        await refreshCache();
+        toast('Đã xóa bài viết');
+        location.href = '/admin/bai-viet';
+      }
+    });
+  };
+
   Pages['admin-content'] = async () => {
     const el = app();
     if (!guardEditor(el)) return;
@@ -1037,9 +1466,9 @@
     const render = async () => {
       const list = await API.select(tab, { order: 'id' });
       el.innerHTML = `<div class="section-head"><h1 style="margin:0">Nội dung nghi lễ</h1></div>
-        <div class="tabs">${[['rituals', 'Nghi lễ'], ['prayers', 'Văn khấn'], ['articles', 'Bài viết']].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
+        <div class="tabs">${[['rituals', 'Nghi lễ'], ['prayers', 'Văn khấn']].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}<a class="tab-link" href="/admin/bai-viet">Bài viết →</a></div>
         <div class="table-scroll"><table class="data"><thead><tr><th>Tên</th><th>Trạng thái</th><th>Cập nhật</th><th></th></tr></thead><tbody>${list.map((r) => `<tr><td><strong>${esc(r.name || r.title)}</strong><div class="small muted">${esc(r.category || r.occasion || '')}</div></td><td><select data-status="${r.id}" aria-label="Trạng thái">${Object.entries(ST).map(([k, t]) => `<option value="${k}"${r.status === k ? ' selected' : ''}>${t}</option>`).join('')}</select></td><td class="small">${dateVN(r.updated_at)}</td><td><button class="linkish small" data-edit="${r.id}">Sửa</button></td></tr>`).join('')}</tbody></table></div>
-        <p class="hint">Quy trình: Nháp → Chờ duyệt (đã kiểm nguồn) → Đã xuất bản. Sau khi sửa nội dung đã xuất bản, bấm “Cập nhật kho kiến thức” để trợ lý dùng bản mới; câu trả lời AI dựa trên đoạn cũ sẽ tự chuyển sang “cần duyệt lại”.</p>`;
+        <p class="hint">Quy trình: Nháp → Chờ duyệt (đã kiểm nguồn) → Đã xuất bản. Chỉ nội dung “Đã xuất bản” mới hiện trên web; sửa xong là trang công khai cập nhật ngay.</p>`;
       el.onclick = async (e) => {
         const t = e.target.closest('[data-tab]');
         if (t) { tab = t.dataset.tab; return render(); }
@@ -1094,9 +1523,9 @@
     const [items, prices] = await Promise.all([API.select('offering_items', { order: 'group_name' }), API.select('price_reference', {})]);
     const P = (id, r) => prices.find((p) => p.item_id === id && p.region === r) || {};
     const stale = (p) => p.updated_at && daysBetween(new Date(p.updated_at), today()) > 60;
-    el.innerHTML = `<div class="section-head"><h1 style="margin:0">Lễ vật & bảng giá</h1><div class="row"><button class="btn quiet small" data-csv>Xuất CSV</button><label class="btn quiet small" style="cursor:pointer">Nhập CSV<input type="file" accept=".csv" data-import hidden></label><button class="btn small" data-new>+ Lễ vật</button></div></div>
+    el.innerHTML = `<div class="section-head"><h1 style="margin:0">Lễ vật & bảng giá</h1><div class="head-btns"><button class="btn quiet small" data-csv>Xuất CSV</button><label class="btn quiet small" style="cursor:pointer">Nhập CSV<input type="file" accept=".csv" data-import hidden></label><button class="btn small" data-new>+ Lễ vật</button></div></div>
       <p class="hint">Mỗi ô: tiết kiệm / phổ biến / chu đáo (đồng). Ô viền đỏ là giá cũ hơn 60 ngày. Sửa xong ô nào lưu ngay ô đó.</p>
-      <div class="table-scroll"><table class="data"><thead><tr><th>Lễ vật</th>${Object.values(REGION).map((r) => `<th>${r}</th>`).join('')}</tr></thead><tbody>${items.map((i) => `<tr><td><strong>${esc(i.name)}</strong><div class="small muted">${esc(i.group_name)}, ${esc(i.unit)}</div></td>${Object.keys(REGION).map((r) => { const p = P(i.id, r); return `<td style="${stale(p) ? 'box-shadow:inset 0 0 0 2px var(--bad)' : ''}">${['price_low', 'price_mid', 'price_high'].map((k) => `<input type="number" step="1000" value="${p[k] ?? ''}" data-pid="${p.id || ''}" data-item="${i.id}" data-region="${r}" data-k="${k}" aria-label="${esc(i.name)} ${REGION[r]} ${k}" style="width:92px;min-height:30px;padding:4px 6px;margin:1px 0">`).join('<br>')}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+      <div class="table-scroll"><table class="data price-table"><thead><tr><th>Lễ vật</th>${Object.values(REGION).map((r) => `<th>${r}</th>`).join('')}</tr></thead><tbody>${items.map((i) => `<tr><td><strong>${esc(i.name)}</strong><div class="small muted">${esc(i.group_name)}, ${esc(i.unit)}</div></td>${Object.keys(REGION).map((r) => { const p = P(i.id, r); return `<td style="${stale(p) ? 'box-shadow:inset 0 0 0 2px var(--bad)' : ''}">${['price_low', 'price_mid', 'price_high'].map((k) => `<input type="number" step="1000" value="${p[k] ?? ''}" data-pid="${p.id || ''}" data-item="${i.id}" data-region="${r}" data-k="${k}" aria-label="${esc(i.name)} ${REGION[r]} ${k}" style="width:92px;min-height:30px;padding:4px 6px;margin:1px 0">`).join('<br>')}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
     el.addEventListener('change', async (e) => {
       const inp = e.target.closest('[data-k]');
       if (inp) {

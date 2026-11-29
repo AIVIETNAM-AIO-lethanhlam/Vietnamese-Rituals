@@ -36,7 +36,7 @@ function readBody(req) {
     let data = '';
     req.on('data', (c) => {
       data += c;
-      if (data.length > 1e6) req.destroy();
+      if (data.length > 6e6) req.destroy(); // tối đa ~6MB (bài viết có ảnh ở chế độ demo)
     });
     req.on('end', () => {
       try {
@@ -95,6 +95,8 @@ const ROUTES = [
   [/^\/admin\/nha-cung-cap$/, () => A.adminSuppliers()],
   [/^\/admin\/hop-tac$/, () => A.adminPartners()],
   [/^\/admin\/noi-dung$/, () => A.adminContent()],
+  [/^\/admin\/bai-viet$/, () => A.adminArticles()],
+  [/^\/admin\/bai-viet\/(moi|\d+)$/, () => A.adminArticleEdit()],
   [/^\/admin\/le-vat$/, () => A.adminItems()],
   [/^\/admin\/nguoi-dung$/, () => A.adminUsers()],
   [/^\/ho-tro$/, (req, u) => P.help(req, u)],
@@ -148,6 +150,10 @@ async function api(req, res, url) {
   if (p === '/api/report') {
     await db.rpc('report_content', { p_target_type: String(b.type || ''), p_target_id: String(b.id || ''), p_reason: String(b.reason || ''), p_detail: String(b.detail || '') }).catch(() => {});
     return json(res, 200, { ok: true });
+  }
+  if (p === '/api/article/preview') {
+    // Xem trước bài viết đúng như khi đăng (đã lọc HTML an toàn)
+    return json(res, 200, { html: require('./lib/html').articleHtml(String(b.body || '')) });
   }
   if (p === '/api/cache/refresh') {
     // Trang quản trị gọi sau khi sửa sản phẩm / nội dung để trang công khai cập nhật ngay
