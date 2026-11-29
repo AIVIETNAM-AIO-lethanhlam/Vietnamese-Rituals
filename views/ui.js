@@ -40,11 +40,11 @@ const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16
 
 const NAV = [
   ['/', 'Trang chủ', 'home'],
-  ['/nghi-le', 'Khám phá<span class="long"> nghi lễ</span>', 'compass'],
+  ['/nghi-le', 'Khám phá', 'compass'],
   ['/lich', 'Lịch nghi lễ', 'calendar'],
-  ['/so-tay/ke-hoach', 'Kế hoạch<span class="long"> của tôi</span>', 'list'],
+  ['/so-tay/ke-hoach', 'Kế hoạch', 'list'],
   ['/nha-cung-cap', 'Lễ vật &amp; nơi bán', 'basket'],
-  ['/so-tay', 'Sổ tay<span class="long"> của tôi</span>', 'book'],
+  ['/so-tay', 'Sổ tay', 'book'],
 ];
 const TABBAR = [
   ['/', 'Trang chủ', 'home'],
@@ -66,7 +66,7 @@ function isActive(href, path) {
 function layout(opts) {
   const { title, desc = 'Hướng dẫn nghi lễ, lịch âm – dương và lập kế hoạch chuẩn bị lễ vật theo vùng miền, ngân sách và nếp nhà.', path = '/', body, noindex, page = '', data } = opts;
   const cfg = { supabaseUrl: db.config.url, anonKey: db.config.key, demo: db.DEMO };
-  const nav = NAV.map(([h, t]) => `<a href="${h}"${isActive(h, path) ? ' aria-current="page"' : ''}>${t}</a>`).join('');
+  const nav = NAV.filter(([h]) => h !== '/').map(([h, t]) => `<a href="${h}"${isActive(h, path) ? ' aria-current="page"' : ''}>${t}</a>`).join('');
   const tab = TABBAR.map(([h, t, i]) => `<a href="${h}"${isActive(h, path) ? ' aria-current="page"' : ''}>${icon(i)}<span>${t}</span></a>`).join('');
   return `<!doctype html>
 <html lang="vi">
@@ -110,7 +110,6 @@ ${db.DEMO ? '<div class="demo-bar">Bản chạy thử với dữ liệu mẫu �
       <div><h4>Chuẩn bị</h4><ul><li><a href="/lich">Lịch nghi lễ</a></li><li><a href="/le-vat">Lễ vật</a></li><li><a href="/nha-cung-cap">Nơi bán</a></li><li><a href="/ban-hang/dang-ky">Đăng ký bán hàng</a></li></ul></div>
       <div><h4>Hỗ trợ</h4><ul><li><a href="/ho-tro">Câu hỏi thường gặp</a></li><li><a href="/gioi-thieu">Giới thiệu</a></li><li><a href="/chinh-sach/quyen-rieng-tu">Quyền riêng tư</a></li><li><a href="/chinh-sach/dieu-khoan">Điều khoản</a></li></ul></div>
     </div>
-    <p class="disclaimer">Nội dung mang tính tham khảo. Mỗi gia đình, mỗi vùng có nếp riêng – không có một cách làm duy nhất đúng cho mọi nhà. Nội dung tài trợ luôn được gắn nhãn “Tài trợ”.</p>
   </div>
 </footer>
 <nav class="tabbar" aria-label="Điều hướng nhanh">${tab}</nav>
@@ -124,8 +123,26 @@ ${db.DEMO ? '' : '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-j
 </html>`;
 }
 
+/* Ảnh minh họa mặc định cho sản phẩm (khi cửa hàng chưa tải ảnh thật) – vẽ bằng SVG theo nhóm lễ vật */
+const THUMBS = {
+  'Hương đèn': '<rect x="14" y="40" width="36" height="14" rx="4" fill="#a54b18"/><rect x="12" y="38" width="40" height="5" rx="2" fill="#823919"/><path d="M24 38V14M32 38V10M40 38V14" stroke="#3f1809" stroke-width="2.4" stroke-linecap="round"/><circle cx="24" cy="13" r="2" fill="#e8aa37"/><circle cx="32" cy="9" r="2" fill="#e8aa37"/><circle cx="40" cy="13" r="2" fill="#e8aa37"/>',
+  'Hoa': '<path d="M32 54V30" stroke="#5f7a3a" stroke-width="3" stroke-linecap="round"/><path d="M32 44c-6-1-10-5-11-10 6 0 10 4 11 10Z" fill="#7d9a4a"/><g fill="#e8aa37"><ellipse cx="32" cy="16" rx="6" ry="9"/><ellipse cx="32" cy="32" rx="6" ry="9"/><ellipse cx="24" cy="24" rx="9" ry="6"/><ellipse cx="40" cy="24" rx="9" ry="6"/></g><circle cx="32" cy="24" r="5" fill="#a54b18"/>',
+  'Trái cây': '<path d="M10 44h44l-4 10H14Z" fill="#a54b18"/><circle cx="22" cy="36" r="9" fill="#e8aa37"/><circle cx="42" cy="36" r="9" fill="#c8632a"/><circle cx="32" cy="26" r="9" fill="#7d9a4a"/><path d="M32 17c0-3 2-5 5-6" stroke="#3f1809" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  'Đồ cúng khô': '<path d="M14 30h36l-4 22H18Z" fill="#a54b18"/><ellipse cx="32" cy="30" rx="18" ry="5" fill="#fdf9ed" stroke="#823919" stroke-width="2"/><g fill="#e8aa37"><circle cx="26" cy="28" r="1.6"/><circle cx="32" cy="27" r="1.6"/><circle cx="38" cy="29" r="1.6"/><circle cx="30" cy="31" r="1.4"/></g><rect x="22" y="12" width="20" height="12" rx="3" fill="#e8aa37"/><path d="M26 18h12" stroke="#823919" stroke-width="2"/>',
+  'Món mặn': '<ellipse cx="32" cy="46" rx="24" ry="7" fill="#fdf9ed" stroke="#823919" stroke-width="2"/><path d="M16 44c0-12 7-20 16-20s16 8 16 20Z" fill="#c8632a"/><path d="M22 36c3-4 7-6 10-6" stroke="#f3d994" stroke-width="2.4" stroke-linecap="round" fill="none"/>',
+  'Món ngọt': '<path d="M12 30h40c0 13-9 22-20 22S12 43 12 30Z" fill="#a54b18"/><ellipse cx="32" cy="30" rx="20" ry="5" fill="#e8aa37"/><circle cx="26" cy="29" r="3" fill="#fdf9ed"/><circle cx="35" cy="30" r="3" fill="#fdf9ed"/><path d="M40 12 34 30" stroke="#3f1809" stroke-width="2.4" stroke-linecap="round"/>',
+  'Món chay': '<ellipse cx="32" cy="46" rx="24" ry="7" fill="#fdf9ed" stroke="#823919" stroke-width="2"/><path d="M18 42c0-14 10-24 24-26-1 14-10 24-24 26Z" fill="#7d9a4a"/><path d="M20 40 38 22" stroke="#4d6630" stroke-width="2" stroke-linecap="round"/><rect x="34" y="34" width="12" height="9" rx="2" fill="#f3d994" stroke="#e8aa37"/>',
+  'Lễ vật đặc biệt': '<rect x="16" y="16" width="32" height="32" rx="3" fill="#7d9a4a"/><path d="M32 16v32M16 32h32" stroke="#f3d994" stroke-width="3"/><rect x="16" y="16" width="32" height="32" rx="3" fill="none" stroke="#4d6630" stroke-width="2"/>',
+  'Mâm cúng trọn gói': '<ellipse cx="32" cy="44" rx="26" ry="10" fill="#a54b18"/><ellipse cx="32" cy="41" rx="26" ry="10" fill="#e8aa37"/><circle cx="20" cy="38" r="6" fill="#fdf9ed" stroke="#823919" stroke-width="1.5"/><circle cx="44" cy="38" r="6" fill="#fdf9ed" stroke="#823919" stroke-width="1.5"/><circle cx="32" cy="45" r="6" fill="#fdf9ed" stroke="#823919" stroke-width="1.5"/><circle cx="20" cy="37" r="3" fill="#c8632a"/><circle cx="44" cy="37" r="3" fill="#7d9a4a"/><circle cx="32" cy="44" r="3" fill="#e8aa37"/><circle cx="32" cy="30" r="6" fill="#c8632a"/>',
+  'Khác': '<path d="M12 26h40l-4 26H16Z" fill="#a54b18"/><path d="m20 26 12-14 12 14" stroke="#3f1809" stroke-width="2.4" fill="none" stroke-linejoin="round"/>',
+};
+function productThumb(p, group) {
+  if (p.image_url) return `<img class="thumb" src="${esc(p.image_url)}" alt="" loading="lazy" width="64" height="64">`;
+  return `<svg class="thumb" viewBox="0 0 64 64" aria-hidden="true">${THUMBS[group] || THUMBS['Khác']}</svg>`;
+}
+
 function crumbs(items) {
-  return `<nav class="crumbs" aria-label="Đường dẫn">${items.map(([h, t], i) => (i < items.length - 1 ? `<a href="${h}">${esc(t)}</a> / ` : `<span>${esc(t)}</span>`)).join('')}</nav>`;
+  return `<nav class="crumbs" aria-label="Đường dẫn">${items.map(([h, t], i) => (i < items.length - 1 ? `<a href="${h}">${esc(t)}</a><span class="sep" aria-hidden="true">/</span>` : `<span aria-current="page">${esc(t)}</span>`)).join('')}</nav>`;
 }
 
 function needTag(n) {
@@ -164,4 +181,4 @@ function reportButton(type, id) {
 /** 'Miền Nam' -> 'miền Nam' khi đứng giữa câu */
 const regionInline = (name) => String(name || '').replace(/^Miền/, 'miền');
 
-module.exports = { regionInline, layout, icon, crumbs, needTag, dateVN, WEEKDAY, LUNAR_MONTH, CATEGORY_ICON, supplierCard, reportButton, esc, vnd, LOGO };
+module.exports = { productThumb, regionInline, layout, icon, crumbs, needTag, dateVN, WEEKDAY, LUNAR_MONTH, CATEGORY_ICON, supplierCard, reportButton, esc, vnd, LOGO };

@@ -3,7 +3,7 @@ const db = require('../lib/db');
 const C = require('../lib/content');
 const Lunar = require('../public/js/lunar');
 const { extract } = require('../lib/intent');
-const { regionInline, layout, icon, crumbs, needTag, dateVN, WEEKDAY, LUNAR_MONTH, CATEGORY_ICON, supplierCard, reportButton, esc, vnd } = require('./ui');
+const { productThumb, regionInline, layout, icon, crumbs, needTag, dateVN, WEEKDAY, LUNAR_MONTH, CATEGORY_ICON, supplierCard, reportButton, esc, vnd } = require('./ui');
 
 const REGIONS = [['bac', 'Miền Bắc'], ['trung', 'Miền Trung'], ['nam', 'Miền Nam']];
 const EXAMPLES = [
@@ -434,11 +434,11 @@ async function supplierDetail(req, url, slug) {
   const body = `<div class="wrap"><div class="page-head">${crumbs([['/', 'Trang chủ'], ['/nha-cung-cap', 'Nơi bán'], ['', s.name]])}
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h1 style="margin:0">${esc(s.name)}</h1>${s.verified ? `<span class="tag verified" title="Đã gọi điện và kiểm tra địa chỉ ngày ${dateVN(s.verified_at)}">Đã xác minh ${dateVN(s.verified_at)}</span>` : '<span class="tag">Chưa xác minh</span>'}</div>
     <p>${esc(s.type)}. ${esc(s.description || '')}</p>
-    <div class="row"><a class="btn" href="https://zalo.me/${esc(s.zalo)}" target="_blank" rel="noopener" data-lead="${s.id}" data-channel="zalo">Nhắn Zalo</a><a class="btn quiet" href="tel:${esc(s.phone)}" data-lead="${s.id}" data-channel="phone">${icon('phone')}Gọi ${esc(s.phone)}</a><a class="btn quiet" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}" data-lead="${s.id}" data-channel="map">${icon('pin')}Chỉ đường</a><button class="btn quiet" data-fav="supplier" data-fav-id="${s.id}">${icon('heart')}Lưu</button></div>
+    <div class="row actions"><a class="btn" href="https://zalo.me/${esc(s.zalo)}" target="_blank" rel="noopener" data-lead="${s.id}" data-channel="zalo">Nhắn Zalo</a><a class="btn quiet" href="tel:${esc(s.phone)}" aria-label="Gọi ${esc(s.phone)}" data-lead="${s.id}" data-channel="phone">${icon('phone')}${esc(s.phone)}</a><a class="btn quiet" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}" data-lead="${s.id}" data-channel="map">${icon('pin')}Chỉ đường</a><button class="btn quiet" data-fav="supplier" data-fav-id="${s.id}">${icon('heart')}Lưu</button></div>
   </div>
   <div class="split right"><div>
     <h2>Sản phẩm và dịch vụ</h2>
-    ${Object.entries(byGroup).map(([g, ps]) => `<h3 style="margin-top:20px">${esc(g)}</h3><table class="items"><tbody>${ps.map((p) => `<tr><td><strong>${esc(p.name)}</strong>${p.components ? `<div class="small muted">Thành phần: ${esc(p.components)}</div>` : ''}${p.serves ? `<div class="small muted">Phù hợp ${p.serves} người${p.diet ? `, ${p.diet === 'chay' ? 'chay' : 'mặn'}` : ''}</div>` : ''}</td><td class="num">${vnd(p.price_low)}${p.price_high ? ` – ${vnd(p.price_high)}` : ''}<div class="small muted">/${esc(p.unit || '')}</div></td><td>${p.in_stock ? '' : '<span class="tag bad">Tạm hết</span>'}</td></tr>`).join('')}</tbody></table>`).join('')}
+    ${Object.entries(byGroup).map(([g, ps]) => `<section class="menu-group"><h3>${esc(g)}</h3><ul class="menu-list">${ps.map((p) => `<li class="menu-item${p.in_stock ? '' : ' out'}">${productThumb(p, g === 'Mâm cúng trọn gói' ? g : c.itemById[p.item_id]?.group_name)}<div class="menu-info"><strong>${esc(p.name)}</strong>${p.components ? `<span class="small muted">Thành phần: ${esc(p.components)}</span>` : ''}${p.serves ? `<span class="small muted">Phù hợp ${p.serves} người${p.diet ? `, ${p.diet === 'chay' ? 'chay' : 'mặn'}` : ''}</span>` : ''}${p.in_stock ? '' : '<span class="tag bad">Tạm hết</span>'}</div><div class="menu-price">${vnd(p.price_low)}${p.price_high ? ` – ${vnd(p.price_high)}` : ''}<span class="small muted">/${esc(p.unit || '')}</span></div></li>`).join('')}</ul></section>`).join('')}
     <p class="source">Giá do cửa hàng cung cấp, cập nhật ${dateVN(products[0]?.updated_at)}. Đánh giá từ khách sẽ mở khi có giao dịch qua nền tảng. ${reportButton('supplier', s.slug)}</p>
   </div><aside class="panel">
     <h3>Thông tin</h3>
