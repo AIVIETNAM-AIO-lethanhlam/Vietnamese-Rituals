@@ -247,7 +247,7 @@ async function explore(req, url) {
   const withNext = list.map((r) => ({ ...r, next: C.nextDateOf(r, now) }));
   const body = `<div class="wrap">
   <div class="page-head">${crumbs([['/', 'Trang chủ'], ['', 'Khám phá nghi lễ']])}<h1>Khám phá nghi lễ</h1><p>Hướng dẫn theo từng dịp, có khác biệt giữa ba miền và ghi rõ nguồn tham khảo.</p></div>
-  <form class="row" style="margin-bottom:12px" method="get"><div class="field" style="flex:2 1 260px"><label for="kw" class="sr-only">Tìm nghi lễ</label><input id="kw" type="search" name="tu-khoa" value="${esc(kw)}" placeholder="Tìm theo tên, ví dụ: rằm, nhập trạch"></div>${cat ? `<input type="hidden" name="loai" value="${esc(cat)}">` : ''}<button class="btn quiet" type="submit">Tìm</button></form>
+  <form class="search-bar" method="get" role="search"><label for="kw" class="sr-only">Tìm nghi lễ</label><div class="search-input"><input id="kw" type="search" name="tu-khoa" value="${esc(kw)}" placeholder="Tìm theo tên, ví dụ: rằm, nhập trạch">${icon('search')}</div>${cat ? `<input type="hidden" name="loai" value="${esc(cat)}">` : ''}<button class="btn" type="submit">Tìm</button></form>
   <div class="chips" style="margin-bottom:28px"><a class="chip${!cat ? ' on' : ''}" href="/nghi-le">Tất cả</a>${cats.map((x) => `<a class="chip${cat === x ? ' on' : ''}" href="/nghi-le?loai=${encodeURIComponent(x)}">${esc(x)}</a>`).join('')}</div>
   ${withNext.length ? `<div class="occasions">${withNext.map((r) => `<a class="occasion" href="/nghi-le/${r.slug}">${icon(CATEGORY_ICON[r.category] || 'lotus')}<h3>${esc(r.name)}</h3><p>${esc(r.summary)}</p><span class="meta">${r.next ? `Lần tới ${dateVN(r.next.date)}` : r.recurrence === 'once' ? 'Ngày do gia đình chọn' : ''}</span></a>`).join('')}</div>` : `<div class="empty"><h3>Chưa có nghi lễ phù hợp</h3><p>Thử từ khóa khác, hoặc <a href="/hoi-dap?q=${encodeURIComponent(kw)}">hỏi trợ lý</a>.</p></div>`}
 </div>`;
@@ -409,12 +409,12 @@ async function suppliers(req, url) {
   const first = list[0];
   const body = `<div class="wrap"><div class="page-head">${crumbs([['/', 'Trang chủ'], ['', 'Nơi bán lễ vật']])}<h1>Nơi bán lễ vật</h1><p>Cửa hàng hoa, trái cây, mâm cúng trọn gói và đồ thờ. Liên hệ trực tiếp qua Zalo hoặc điện thoại.</p></div>
   ${need.length ? `<p class="note">Đang lọc theo ${need.length} món còn thiếu trong kế hoạch của bạn. <a href="/nha-cung-cap">Bỏ lọc</a></p>` : ''}
-  <form class="row panel" method="get" style="margin:16px 0 24px">
+  <form class="row panel filter-bar" method="get" style="margin:16px 0 24px">
     <div class="field"><label for="tinh">Khu vực</label><select id="tinh" name="tinh"><option value="">Tất cả</option>${provinces.map((p) => `<option${p === province ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
     <div class="field"><label for="nhom">Nhóm sản phẩm</label><select id="nhom" name="nhom"><option value="">Tất cả</option>${groups.map((g) => `<option${g === group ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></div>
-    <div class="field" style="flex:0 0 auto"><label class="check"><input type="checkbox" name="xacminh" value="1"${verified ? ' checked' : ''}>Đã xác minh</label><label class="check"><input type="checkbox" name="giao" value="1"${delivery ? ' checked' : ''}>Có giao hàng</label></div>
+    <div class="field checks" style="flex:0 0 auto"><label class="check"><input type="checkbox" name="xacminh" value="1"${verified ? ' checked' : ''}>Đã xác minh</label><label class="check"><input type="checkbox" name="giao" value="1"${delivery ? ' checked' : ''}>Có giao hàng</label></div>
     ${need.length ? `<input type="hidden" name="can" value="${need.join(',')}">` : ''}
-    <button class="btn quiet" type="submit">Lọc</button>
+    <button class="btn" type="submit">Lọc</button>
   </form>
   <div class="split right"><div>
     ${list.length ? `<div class="grid g2">${list.map((s) => supplierCard(s, { extra: need.length ? `<p class="small"><strong>Bán ${s.covers}/${need.length} món bạn cần</strong></p>` : `<p class="small">${(s.product_groups || []).map(esc).join(', ')}</p>` })).join('')}</div>` : `<div class="empty"><h3>Khu vực này chưa có cửa hàng</h3><p>Chúng tôi đang mở rộng mạng lưới. Bạn biết một cửa hàng uy tín? <a href="/ho-tro#lien-he">Gợi ý cho chúng tôi</a>.</p></div>`}
@@ -486,7 +486,7 @@ function policy(req, url, kind) {
 function notFound(code = 404) {
   const body = `<div class="wrap narrow" style="padding:72px 20px;text-align:center"><h1>${code === 404 ? 'Không tìm thấy trang này' : 'Hệ thống đang gặp lỗi'}</h1><p class="muted">${code === 404 ? 'Đường dẫn có thể đã thay đổi. Bạn thử tìm nghi lễ cần chuẩn bị:' : `Mã lỗi ${code}. Bạn thử tải lại trang; nếu vẫn lỗi, hãy báo cho chúng tôi kèm mã này.`}</p>
   ${code === 500 ? '<p><button class="btn" onclick="location.reload()">Thử lại</button></p>' : ''}
-  <form action="/tim-kiem" class="row" style="justify-content:center;margin:20px 0"><div class="field" style="max-width:360px"><input name="q" type="search" placeholder="Ví dụ: cúng rằm tháng Giêng" aria-label="Tìm nghi lễ"></div><button class="btn" type="submit">Tìm</button></form>
+  <form action="/tim-kiem" class="search-bar" role="search" style="max-width:480px;margin:20px auto"><div class="search-input"><input name="q" type="search" placeholder="Ví dụ: cúng rằm tháng Giêng" aria-label="Tìm nghi lễ">${icon('search')}</div><button class="btn" type="submit">Tìm</button></form>
   <p><a href="/">Trang chủ</a> &nbsp; <a href="/nghi-le">Khám phá nghi lễ</a> &nbsp; <a href="/lich">Lịch nghi lễ</a></p></div>`;
   return layout({ title: code === 404 ? 'Không tìm thấy' : 'Lỗi', body, noindex: true });
 }

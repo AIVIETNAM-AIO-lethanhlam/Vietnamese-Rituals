@@ -24,7 +24,7 @@
   --r-lg: 20px;
   --serif: 'Lora', 'Noto Serif', Georgia, serif;
   --sans: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --wrap: 1120px;
+  --wrap: 1360px;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -44,7 +44,7 @@ h4 { font-size: 1.05rem; }
 p { margin: 0 0 1em; }
 small, .small { font-size: 0.875rem; }
 .muted { color: var(--muted); }
-.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 20px; }
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 clamp(20px, 4vw, 48px); }
 .narrow { max-width: 720px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .skip { position: absolute; left: -999px; top: 8px; background: var(--ink); color: var(--paper); padding: 8px 12px; z-index: 99; }
@@ -214,14 +214,14 @@ a.card:hover { border-color: var(--copper); color: var(--ink); }
 .card h3 { font-size: 1.1rem; margin: 0; }
 .card p { margin: 0; color: var(--ink-2); font-size: 0.93rem; }
 .card .foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); }
-.supplier-card .contact { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.supplier-card .contact { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 10px; }
 
-.cta-band { background: var(--copper); color: var(--paper); border-radius: var(--r-lg); padding: 36px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; align-items: center; }
-.cta-band h2 { color: var(--paper); }
-.cta-band p { color: var(--paper-2); }
-.cta-band .btn { background: var(--paper); color: var(--ink); border-color: var(--paper); }
-.cta-band .btn:hover { background: var(--sand); }
-.cta-band ul { margin: 0; padding-left: 18px; color: var(--paper-2); }
+.cta-band { background: var(--paper-2); color: var(--ink); border: 1px solid var(--sand); border-radius: var(--r-lg); padding: 36px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; align-items: center; }
+.cta-band h2 { color: var(--ink); }
+.cta-band p { color: var(--ink-2); }
+.cta-band .btn { background: var(--copper); color: #fff; border-color: var(--copper); }
+.cta-band .btn:hover { background: var(--copper-dark); border-color: var(--copper-dark); }
+.cta-band ul { margin: 0; padding-left: 18px; color: var(--ink); }
 @media (max-width: 760px) { .cta-band { grid-template-columns: 1fr; padding: 24px; } }
 
 /* ---------- Kết quả tìm kiếm / hướng dẫn ---------- */
@@ -290,19 +290,17 @@ details.fold summary { cursor: pointer; font-weight: 600; color: var(--copper); 
 .cal .label.gov { color: #a3261b; }
 .cal .label.fam { color: var(--copper); }
 .cal .label.more { color: var(--muted); font-weight: 400; }
-.cal .today { box-shadow: inset 0 0 0 2px var(--copper); z-index: 1; }
-.cal .today .d { background: var(--copper); color: #fff !important; border-radius: 50%; display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center; }
-.cal .today-tag { font-size: 0.66rem; font-weight: 700; color: var(--copper); background: var(--white); border: 1px solid var(--copper); border-radius: 999px; padding: 1px 6px; white-space: nowrap; }
+.cal button.day.today::after { content: ''; position: absolute; inset: 4px; border: 2px solid var(--copper); border-radius: 12px; pointer-events: none; }
+.cal .today .d { color: var(--copper) !important; }
 .cal-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 4px; align-items: center; color: var(--ink-2); }
 .cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .cal-legend .sw { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line-strong); }
-.sw.sys { background: #fbf0d2; } .sw.gov { background: #fbe2da; } .sw.fam { background: #f8e8dc; } .sw.today { background: var(--white); box-shadow: inset 0 0 0 2px var(--copper); border: 0; }
+.sw.sys { background: #fbf0d2; } .sw.gov { background: #fbe2da; } .sw.fam { background: #f8e8dc; } .sw.today { background: var(--white); border: 2px solid var(--copper); border-radius: 5px; }
 .event-row .date.gov strong { color: #a3261b; }
 @media (max-width: 640px) {
   .cal button.day { min-height: 58px; padding: 4px; }
-  .cal .label, .cal .today-tag { display: none; }
-  .cal .d { font-size: 0.95rem; }
-  .cal .today .d { width: 26px; height: 26px; }
+  .cal .label,   .cal .d { font-size: 0.95rem; }
+
   .cal-title, .cal-title select { font-size: 1.25rem; }
 }
 .event-row { display: flex; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -430,3 +428,21 @@ dialog .dlg-foot { padding: 0 22px 20px; display: flex; gap: 10px; justify-conte
 .altar-legend p { margin: 0; font-size: 0.93rem; color: var(--ink-2); }
 .altar-num { width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 700; font-size: 0.85rem; display: inline-flex; align-items: center; justify-content: center; }
 @media (max-width: 700px) { .altar-legend { grid-template-columns: 1fr; } }
+
+/* Nút Zalo: màu riêng (xanh Zalo), không trùng màu header/footer */
+.btn[data-channel='zalo'] { background: #1a6fdf; border-color: #1a6fdf; color: #fff; }
+.btn[data-channel='zalo']:hover { background: #155ab6; border-color: #155ab6; color: #fff; }
+
+/* Ô tìm kiếm có kính lúp bên phải */
+.search-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; }
+.search-input { position: relative; flex: 1 1 auto; min-width: 0; }
+.search-input input { height: 50px; min-height: 50px; padding: 0 48px 0 16px; line-height: 50px; font-size: 1rem; border-radius: 999px; }
+.search-input input::-webkit-search-cancel-button { display: none; }
+.search-input svg { position: absolute; right: 16px; top: 50%; width: 20px; height: 20px; transform: translateY(-50%); color: var(--copper); pointer-events: none; }
+.search-bar .btn { height: 50px; padding: 0 26px; flex: none; }
+
+/* Thanh lọc: mọi ô và nút cùng một hàng đáy */
+.filter-bar { align-items: flex-end; }
+.filter-bar > .field { margin-bottom: 0; }
+.filter-bar .checks { display: flex; gap: 18px; align-items: center; min-height: 44px; }
+.filter-bar .btn { min-height: 44px; padding: 0 26px; }
