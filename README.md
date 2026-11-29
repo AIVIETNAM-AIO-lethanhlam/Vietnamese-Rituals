@@ -1,76 +1,14 @@
-# Nghi Lễ Việt
+# Ảnh của website
 
-Website hướng dẫn nghi lễ Việt Nam cá nhân hóa: hướng dẫn theo vùng miền, lịch âm – dương có nhắc ngày giỗ, kế hoạch lễ vật theo ngân sách và Marketplace đặt lễ vật từ nhà cung cấp đối tác.
+Tất cả ảnh trên web lấy từ thư mục này. **Muốn đổi ảnh: chép file mới đè lên đúng tên file cũ** (giữ nguyên tên và đuôi), web sẽ tự hiển thị ảnh mới.
 
-> **Bản tạm (prototype).** Dữ liệu văn hóa, văn khấn, giá và cửa hàng là **dữ liệu mẫu**, cần biên tập viên thay bằng nội dung có nguồn trước khi ra mắt.
+| File | Dùng ở đâu |
+|---|---|
+| `logo.svg` | Logo trên header (44×44). Có thể thay bằng `logo.svg` mới; nếu logo là PNG, đổi `LOGO` trong `views/ui.js` thành `/img/logo.png`. |
+| `dip-*.jpg` | Ảnh các dịp lễ (Trang chủ, Khám phá, thẻ nghi lễ) |
+| `bv-*.jpg` | Ảnh bài viết |
+| `nl-*.jpg` | Ảnh trong trang hướng dẫn nghi lễ |
+| `sp-*.jpg` | Ảnh sản phẩm mẫu trong Marketplace |
 
-## Chạy thử trên máy
-
-Cần Node.js 20 trở lên. Không cần cài thư viện nào.
-
-```bash
-node server.js          # mở http://localhost:3000
-```
-
-Kiểm tra nhanh toàn bộ trang + API + lịch âm + ngân sách: `npm test`.
-
-Không có biến môi trường Supabase → chạy **chế độ demo**: dữ liệu mẫu trong bộ nhớ, đăng nhập sẵn tài khoản demo có quyền quản trị, bấm thử được mọi chức năng (dữ liệu mất khi tắt máy chủ).
-
-## Kết nối Supabase (dữ liệu thật)
-
-Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + hàm + dữ liệu mẫu đã nạp (thư mục `supabase/migrations`).
-
-1. URL và khóa anon của project đã điền sẵn trong `.env.example` (khóa anon là khóa công khai, được RLS bảo vệ).
-2. Đặt biến môi trường `SUPABASE_URL`, `SUPABASE_ANON_KEY` (xem `.env.example`).
-3. Authentication → URL Configuration: đặt **Site URL** là địa chỉ web trên Render; thêm `https://<ten-web>.onrender.com/**` vào Redirect URLs. Bật Google provider nếu muốn đăng nhập Google.
-4. Cấp quyền quản trị: chạy trong SQL Editor (trước hoặc sau khi đăng nhập lần đầu đều được):
-   ```sql
-   -- gán sẵn: lần đầu đăng nhập bằng email này sẽ thành admin
-   insert into public.role_invites (email, role) values ('email-cua-ban@gmail.com', 'admin');
-   -- nếu đã đăng nhập rồi thì đổi trực tiếp
-   update public.profiles set role = 'admin' where email = 'email-cua-ban@gmail.com';
-   ```
-   Nhà cung cấp **không tự đăng ký**: họ gửi thông tin ở `/hop-tac`, admin tạo nhà cung cấp + tài khoản ở `/admin/hop-tac` hoặc `/admin/nha-cung-cap`.
-5. Toàn bộ migration `001` → `013` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
-
-**Kiểm tra bảo mật (Supabase Advisors):** còn cảnh báo về các hàm RPC chạy quyền cao (SECURITY DEFINER) – đây là có chủ đích: hàm cho khách (gửi yêu cầu hợp tác, báo lỗi nội dung, danh sách chia sẻ bằng mã) tự kiểm tra đầu vào; hàm quản trị (tạo tài khoản, đổi trạng thái đơn, thống kê) tự kiểm tra quyền admin bên trong; đặt hàng lấy giá từ CSDL, không tin giá gửi lên. Nên bật thêm *Leaked password protection* trong Authentication → Settings.
-
-## Marketplace và đơn hàng
-
-- **3 loại người dùng:** khách hàng, nhà cung cấp (đối tác), quản trị viên.
-- **Sản phẩm do admin đăng** ở `/admin/san-pham`, chọn nhà cung cấp cho từng sản phẩm (lưu `supplier_id` ẩn).
-- **Khách đặt hàng** (cần đăng nhập, thanh toán khi nhận hàng). Giỏ hàng có hàng của nhiều nhà cung cấp sẽ tự **tách thành nhiều đơn**.
-- **Email báo đơn** gửi tới email của nhà cung cấp (kèm hình sản phẩm, thông tin giao hàng) qua [Resend](https://resend.com). Đặt biến `RESEND_API_KEY`, `MAIL_FROM` (email đã xác minh tên miền trên Resend), tùy chọn `MAIL_ADMIN` (nhận bản sao) và `PUBLIC_URL`. Chưa đặt thì đơn vẫn lưu, chỉ không gửi email – admin bấm "Gửi email NCC" sau.
-- **Nhà cung cấp** đăng nhập bằng tài khoản admin cấp → `/ban-hang` xem đơn của mình.
-- **Admin** đổi trạng thái ở `/admin/don-hang`: Đơn mới → Đã xác nhận → Đang giao → Đã hoàn thành (hoặc Đã hủy). Khách và nhà cung cấp thấy lịch sử đơn.
-
-## Logo, hình ảnh, tên thương hiệu
-
-- **Logo:** thay file `public/img/logo.svg` (giữ tên file; muốn dùng PNG thì đặt `logo.png` và sửa `LOGO` trong `views/ui.js`).
-- **Ảnh:** thay file cùng tên trong `public/img/` (xem `public/img/README.md`). Ảnh sản phẩm mới: điền đường dẫn trong form sản phẩm của admin.
-- **Tên thương hiệu:** biến môi trường `BRAND_NAME` (mặc định "Nghi Lễ Việt").
-
-## Deploy lên Render
-
-1. Đẩy thư mục này lên GitHub.
-2. Render → New → Blueprint → chọn repo (dùng `render.yaml`), hoặc New → Web Service: Runtime Node, Build `echo ok`, Start `node server.js`.
-3. Điền `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PUBLIC_URL` (địa chỉ web) và `RESEND_API_KEY`, `MAIL_FROM` để gửi email đơn hàng.
-4. Gói Free của Render "ngủ" sau 15 phút không có truy cập, lần mở đầu chậm ~30–60 giây.
-
-## Cấu trúc
-
-| Thư mục | Nội dung |
-| --- | --- |
-| `server.js` | Máy chủ HTTP thuần Node, định tuyến các trang + API |
-| `views/` | Trang render phía máy chủ (`public.js`) và khung trang có dữ liệu riêng (`app.js`) |
-| `public/js/` | `lunar.js` (âm lịch Hồ Ngọc Đức), `app.js` (lõi: dữ liệu, đăng nhập, hộp thoại), `pages.js` (từng trang) |
-| `lib/` | `budget.js` (phân bổ ngân sách), `market.js` (sản phẩm, lọc, gợi ý), `mail.js` (email đơn hàng), `content.js`, `db.js` |
-| `data/seed.js`, `data/catalog.js` | Dữ liệu mẫu (nghi lễ, nhà cung cấp, sản phẩm) |
-| `supabase/migrations/` | Schema, RLS, hàm RPC, dữ liệu mẫu |
-
-## Việc còn lại trước khi ra mắt
-
-- Thay toàn bộ dữ liệu mẫu bằng nội dung có nguồn, đã kiểm duyệt.
-- Gửi nhắc nhở tự động (email / web push): bảng `reminders` đã có, cần thêm cron + dịch vụ gửi.
-- Đổi mật khẩu / xóa 3 tài khoản thử nghiệm (admin123, banhang123, user1).
-- Logo, ảnh minh họa thật, kiểm tra độ tương phản WCAG, rà soát chính sách pháp lý.
+Ảnh hiện tại được cắt tạm từ ảnh chụp thiết kế Figma nên độ phân giải thấp. Nên xuất ảnh gốc từ Figma (chọn ảnh → Export → JPG 2x) và chép đè.
+Ảnh sản phẩm thật do quản trị viên nhập ở trang Quản trị → Sản phẩm (dán đường dẫn ảnh).
