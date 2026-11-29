@@ -328,8 +328,119 @@
     return true;
   }
 
+
+  // ---------- Dropdown đẹp: thay phần danh sách mặc định của trình duyệt bằng danh sách theo màu web ----------
+  // Ô <select> gốc vẫn nằm trong form (ẩn) nên gửi form, lọc tự động… giữ nguyên.
+  let psSeq = 0;
+  function prettySelect(sel) {
+    if (sel.dataset.pretty === 'on' || sel.multiple) return;
+    sel.dataset.pretty = 'on';
+    const id = 'ps' + ++psSeq;
+    const wrap = document.createElement('div');
+    wrap.className = 'pselect';
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+    sel.classList.add('pselect-native');
+    sel.tabIndex = -1;
+    sel.setAttribute('aria-hidden', 'true');
+    const lab = sel.id ? document.querySelector(`label[for="${sel.id}"]`) : null;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pselect-btn';
+    btn.setAttribute('aria-haspopup', 'listbox');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', id);
+    if (lab) { lab.id = lab.id || id + '-l'; btn.setAttribute('aria-labelledby', lab.id + ' ' + id + '-v'); lab.addEventListener('click', (e) => { e.preventDefault(); btn.focus(); }); }
+    btn.innerHTML = `<span class="pselect-val" id="${id}-v"></span><svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const list = document.createElement('ul');
+    list.className = 'pselect-list';
+    list.id = id;
+    list.setAttribute('role', 'listbox');
+    list.tabIndex = -1;
+    list.hidden = true;
+    wrap.append(btn, list);
+    let active = -1;
+    const opts = () => [...sel.options];
+    const sync = () => {
+      const o = sel.options[sel.selectedIndex];
+      $('.pselect-val', btn).textContent = o ? o.textContent : '';
+      btn.classList.toggle('is-empty', !sel.value);
+    };
+    const build = () => {
+      list.innerHTML = opts().map((o, i) => `<li role="option" id="${id}-${i}" data-i="${i}" aria-selected="${o.selected}"${o.disabled ? ' aria-disabled="true"' : ''}>${esc(o.textContent)}</li>`).join('');
+    };
+    const setActive = (i) => {
+      const items = $$('li', list);
+      if (!items.length) return;
+      active = Math.max(0, Math.min(items.length - 1, i));
+      items.forEach((li, k) => li.classList.toggle('active', k === active));
+      list.setAttribute('aria-activedescendant', `${id}-${active}`);
+      items[active].scrollIntoView({ block: 'nearest' });
+    };
+    const open = () => {
+      document.querySelectorAll('.pselect.open').forEach((w) => w !== wrap && w._close && w._close());
+      build();
+      list.hidden = false;
+      wrap.classList.add('open');
+      btn.setAttribute('aria-expanded', 'true');
+      // Mở lên trên nếu phía dưới không đủ chỗ
+      const r = btn.getBoundingClientRect();
+      wrap.classList.toggle('up', window.innerHeight - r.bottom < Math.min(320, list.scrollHeight + 16) && r.top > window.innerHeight - r.bottom);
+      setActive(sel.selectedIndex);
+      list.focus();
+    };
+    const close = (focus = true) => {
+      if (list.hidden) return;
+      list.hidden = true;
+      wrap.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+      if (focus) btn.focus();
+    };
+    wrap._close = () => close(false);
+    const choose = (i) => {
+      const o = sel.options[i];
+      if (!o || o.disabled) return;
+      const changed = sel.selectedIndex !== i;
+      sel.selectedIndex = i;
+      sync();
+      close();
+      if (changed) sel.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    btn.addEventListener('click', () => (list.hidden ? open() : close()));
+    btn.addEventListener('keydown', (e) => {
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); open(); }
+    });
+    list.addEventListener('click', (e) => { const li = e.target.closest('li[data-i]'); if (li) choose(Number(li.dataset.i)); });
+    list.addEventListener('mousemove', (e) => { const li = e.target.closest('li[data-i]'); if (li && Number(li.dataset.i) !== active) setActive(Number(li.dataset.i)); });
+    let typed = '', typedAt = 0;
+    list.addEventListener('keydown', (e) => {
+      const n = sel.options.length;
+      if (e.key === 'ArrowDown') { e.preventDefault(); setActive(active + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
+      else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
+      else if (e.key === 'End') { e.preventDefault(); setActive(n - 1); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(active); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); }
+      else if (e.key === 'Tab') close(false);
+      else if (e.key.length === 1) {
+        // Gõ chữ cái đầu để nhảy tới lựa chọn
+        typed = Date.now() - typedAt > 700 ? e.key.toLowerCase() : typed + e.key.toLowerCase();
+        typedAt = Date.now();
+        const k = opts().findIndex((o) => o.textContent.trim().toLowerCase().startsWith(typed));
+        if (k >= 0) setActive(k);
+      }
+    });
+    document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) close(false); });
+    sel.addEventListener('change', sync);
+    sync();
+  }
+  function enhanceSelects(root = document) {
+    $$('.search-band select, .sort-box select, .market-search select, select[data-pretty-select]', root).forEach(prettySelect);
+  }
+
   // ---------- Hành vi chung trên mọi trang ----------
   function initCommon() {
+    enhanceSelects();
     Cart.badge();
     // Báo thông tin chưa đúng
     $$('[data-report]').forEach((b) => b.addEventListener('click', async () => {
@@ -424,7 +535,7 @@
     $('[data-signout]', slot).addEventListener('click', () => Auth.signOut());
   }
 
-  window.App = { Cart, accessToken, toggleFav, CFG, sb, API, Auth, $, $$, esc, vnd, pad, isoDate, dateVN, WEEKDAY, LUNAR_MONTH, REGION, today, daysBetween, pageData, post, toast, dialog, formData, loginPrompt, errorBox, nextOfEvent, lunarText, eventDialog, createPlanFrom, stateHolidays, customaryOn, RECURRENCE_TEXT, remindLabel };
+  window.App = { enhanceSelects, prettySelect, Cart, accessToken, toggleFav, CFG, sb, API, Auth, $, $$, esc, vnd, pad, isoDate, dateVN, WEEKDAY, LUNAR_MONTH, REGION, today, daysBetween, pageData, post, toast, dialog, formData, loginPrompt, errorBox, nextOfEvent, lunarText, eventDialog, createPlanFrom, stateHolidays, customaryOn, RECURRENCE_TEXT, remindLabel };
 
   document.addEventListener('DOMContentLoaded', async () => {
     await Auth.init().catch(() => null);
