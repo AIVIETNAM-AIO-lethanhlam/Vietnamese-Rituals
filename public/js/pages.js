@@ -474,7 +474,7 @@
     const render = () => {
       const list = App.Cart.get();
       if (!list.length) {
-        el.innerHTML = '<div class="wrap" style="padding:56px 0 72px"><div class="empty-f"><h3>Giỏ hàng đang trống</h3><p>Chọn lễ vật, mâm cúng từ các nhà cung cấp đã xác minh.</p><a class="btn" href="/marketplace">Mở Marketplace</a></div></div>';
+        el.innerHTML = '<div class="wrap" style="padding-top:56px;padding-bottom:72px"><div class="empty-f"><h3>Giỏ hàng đang trống</h3><p>Chọn lễ vật, mâm cúng từ các nhà cung cấp đã xác minh.</p><a class="btn" href="/marketplace">Mở Marketplace</a></div></div>';
         return;
       }
       const groups = {};
@@ -550,7 +550,7 @@
     let orders = [];
     if (Auth.user && codes.length) orders = await API.select('orders', { in: { code: codes } }).catch(() => []);
     const sups = orders.length ? await supplierMap() : {};
-    el.innerHTML = `<div class="wrap" style="padding:40px 0 72px;max-width:760px">
+    el.innerHTML = `<div class="wrap" style="padding-top:40px;padding-bottom:72px;max-width:760px">
       <div class="fcard" style="text-align:center;padding:32px"><h2 style="margin:0 0 6px">Đơn hàng đã được gửi đến nhà cung cấp</h2><p style="margin:0 0 6px">Mã đơn: <strong>${codes.map(esc).join(', ') || '—'}</strong></p><p class="small muted" style="margin:0">Nhà cung cấp nhận thông báo qua email và sẽ gọi xác nhận trước khi giao. Bạn theo dõi trạng thái trong <a href="/cua-toi#don-hang">Của tôi › Lịch sử giao dịch</a>.</p></div>
       ${orders.map((o) => `<div class="fcard" style="margin-top:16px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h3 style="margin:0">${esc(sups[o.supplier_id]?.name || 'Nhà cung cấp')}</h3>${ost(o.status)}</div><p class="small" style="margin:6px 0 0">${esc(o.code)} · ${vnd(o.total)} · giao ${esc(deliverText(o))}</p></div>`).join('')}
       <div style="display:flex;gap:10px;justify-content:center;margin-top:24px"><a class="btn light" href="/marketplace">Tiếp tục mua</a><a class="btn" href="/cua-toi#don-hang">Xem đơn của tôi</a></div></div>`;
@@ -559,7 +559,7 @@
   // ================= Của tôi =================
   Pages.mine = async () => {
     const el = app();
-    if (!Auth.user) { el.innerHTML = '<div class="wrap" style="padding:40px 0">' + '</div>'; return loginPrompt($('.wrap', el), 'Đăng nhập để lưu ngày giỗ, nghi lễ, kế hoạch và theo dõi đơn hàng.'); }
+    if (!Auth.user) { el.innerHTML = '<div class="wrap" style="padding-top:40px;padding-bottom:40px">' + '</div>'; return loginPrompt($('.wrap', el), 'Đăng nhập để lưu ngày giỗ, nghi lễ, kế hoạch và theo dõi đơn hàng.'); }
     const uid = Auth.user.id;
     const { allRituals = [] } = pageData();
     const ritualBySlug = Object.fromEntries(allRituals.map((r) => [r.slug, r]));
@@ -627,7 +627,7 @@
   // ================= Kế hoạch của tôi: danh sách | trình chỉnh | ngân sách =================
   Pages.plans = async () => {
     const el = app();
-    if (!Auth.user) { el.innerHTML = '<div class="wrap" style="padding:40px 0"></div>'; return loginPrompt($('.wrap', el), 'Đăng nhập để tạo và lưu kế hoạch của bạn.'); }
+    if (!Auth.user) { el.innerHTML = '<div class="wrap" style="padding-top:40px;padding-bottom:40px"></div>'; return loginPrompt($('.wrap', el), 'Đăng nhập để tạo và lưu kế hoạch của bạn.'); }
     const uid = Auth.user.id;
     let id = location.pathname.split('/')[2] || null;
     if (id === 'moi') {
@@ -637,11 +637,11 @@
     let list = await API.select('plans', { eq: { user_id: uid }, order: '-created_at' });
     if (!id && list.length) id = (list.find((p) => p.status === 'active') || list[0]).id;
     if (!list.length) {
-      el.innerHTML = `<div class="wrap" style="padding:48px 0 72px"><div class="empty-f"><h3>Bạn chưa có kế hoạch nào</h3><p>Chọn dịp lễ, số người và ngân sách – hệ thống gợi ý danh sách lễ vật để bạn chỉnh theo nếp nhà.</p><a class="btn" href="/ca-nhan-hoa">Tạo kế hoạch đầu tiên</a></div></div>`;
+      el.innerHTML = `<div class="wrap" style="padding-top:48px;padding-bottom:72px"><div class="empty-f"><h3>Bạn chưa có kế hoạch nào</h3><p>Chọn dịp lễ, số người và ngân sách – hệ thống gợi ý danh sách lễ vật để bạn chỉnh theo nếp nhà.</p><a class="btn" href="/ca-nhan-hoa">Tạo kế hoạch đầu tiên</a></div></div>`;
       return;
     }
     let plan = list.find((p) => String(p.id) === String(id));
-    if (!plan) { el.innerHTML = '<div class="wrap" style="padding:48px 0"><div class="empty-f"><h3>Không tìm thấy kế hoạch</h3><p>Kế hoạch có thể đã bị xóa.</p><a class="btn" href="/ke-hoach">Về danh sách kế hoạch</a></div></div>'; return; }
+    if (!plan) { el.innerHTML = '<div class="wrap" style="padding-top:48px;padding-bottom:48px"><div class="empty-f"><h3>Không tìm thấy kế hoạch</h3><p>Kế hoạch có thể đã bị xóa.</p><a class="btn" href="/ke-hoach">Về danh sách kế hoạch</a></div></div>'; return; }
     let items = await API.select('plan_items', { eq: { plan_id: plan.id }, order: 'sort' });
     const catalog = await API.select('offering_items', { order: 'name' }).catch(() => []);
     const priceOf = (i) => (i.price_actual != null ? Number(i.price_actual) : (Number(i.unit_price) || 0) * Number(i.qty || 1));

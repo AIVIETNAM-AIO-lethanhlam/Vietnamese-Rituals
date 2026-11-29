@@ -149,7 +149,7 @@ ${pageHero({ crumbs: [['/', 'Trang chủ'], ['/nghi-le', 'Khám phá nghi lễ']
 <section class="section"><div class="wrap">
   <div class="result-head">
     <div><p class="eyebrow">Kế hoạch tổng hợp</p><h2>${esc(r.name)}</h2><p class="small" style="margin:4px 0 0;color:var(--muted)">Phong tục ${regionInline(plan.region_name)} · ${plan.diet === 'chay' ? 'mâm chay' : 'mâm mặn'} · ${a.people} người (${a.trays} mâm)</p></div>
-    <div class="hero-actions" style="margin:0"><button class="btn light" data-save-ritual="${r.slug}">${icon('heart')}Lưu kết quả</button><button class="btn" data-create-plan>Tạo kế hoạch từ kết quả này</button></div>
+    <div class="result-actions"><button class="btn light" data-save-ritual="${r.slug}">${icon('heart')}Lưu kết quả</button><button class="btn" data-create-plan>Tạo kế hoạch từ kết quả này</button></div>
   </div>
   ${plan.region_fallback || plan.diet_fallback ? `<p class="note warn">Chưa có hướng dẫn riêng cho lựa chọn của bạn; đang hiển thị biến thể gần nhất (${plan.region_name}, ${plan.diet === 'chay' ? 'chay' : 'mặn'}).</p>` : ''}
   <div class="grid2">
@@ -386,18 +386,17 @@ async function marketplace(req, url) {
 </div></section>
 <div class="wrap"><div class="market">
   <form class="filters" id="f-market" method="get" action="/marketplace">
-    <h3>${icon('filter')} Bộ lọc</h3>
+    <div class="filters-head"><h3>Bộ lọc</h3>${f.cats.length || f.province || f.min || f.max || f.diet || f.verified ? '<a class="small" href="/marketplace">Bỏ chọn tất cả</a>' : ''}</div>
     ${f.q ? `<input type="hidden" name="tu-khoa" value="${esc(f.q)}">` : ''}
     <fieldset><legend>Danh mục</legend>${M.CATEGORIES.map(([k, t]) => `<label class="check"><input type="checkbox" name="dm" value="${k}"${f.cats.includes(k) ? ' checked' : ''}> ${t}</label>`).join('')}</fieldset>
     <fieldset><legend>Khu vực</legend><label class="check"><input type="radio" name="khu-vuc" value=""${!f.province ? ' checked' : ''}> Tất cả</label>${M.PROVINCES.map((p) => `<label class="check"><input type="radio" name="khu-vuc" value="${esc(p)}"${f.province === p ? ' checked' : ''}> ${esc(p)}</label>`).join('')}</fieldset>
     <fieldset><legend>Khoảng giá (đồng)</legend><div class="price-row"><input type="number" name="gia-tu" min="0" step="50000" placeholder="Từ" value="${f.min || ''}" aria-label="Giá từ"><input type="number" name="gia-den" min="0" step="50000" placeholder="Đến" value="${f.max || ''}" aria-label="Giá đến"></div></fieldset>
     <fieldset><legend>Mâm cúng</legend><label class="check"><input type="radio" name="an" value=""${!f.diet ? ' checked' : ''}> Tất cả</label><label class="check"><input type="radio" name="an" value="chay"${f.diet === 'chay' ? ' checked' : ''}> Chay</label><label class="check"><input type="radio" name="an" value="man"${f.diet === 'man' ? ' checked' : ''}> Mặn</label></fieldset>
     <fieldset><legend>Nhà cung cấp</legend><label class="check"><input type="checkbox" name="xac-minh" value="1"${f.verified ? ' checked' : ''}> Chỉ nhà cung cấp đã xác minh</label></fieldset>
-    <button class="btn block" type="submit">Áp dụng bộ lọc</button>
-    <a class="btn light block" style="margin-top:8px" href="/marketplace">Xóa lọc</a>
+    <div class="filters-actions"><button class="btn block" type="submit">Áp dụng bộ lọc</button><a class="btn light block" href="/marketplace">Xóa lọc</a></div>
   </form>
   <div>
-    <div class="market-top"><span class="count">${list.length} sản phẩm${f.q ? ` cho “${esc(f.q)}”` : ''}</span><label class="small" style="display:flex;align-items:center;gap:8px;margin:0">Sắp xếp <select name="sx" form="f-market" data-autosubmit>${opt('', 'Đề xuất', f.sort)}${opt('gia-tang', 'Giá thấp đến cao', f.sort)}${opt('gia-giam', 'Giá cao đến thấp', f.sort)}${opt('moi', 'Mới nhất', f.sort)}</select></label></div>
+    <div class="market-top"><span class="count">${list.length} sản phẩm${f.q ? ` cho “${esc(f.q)}”` : ''}</span><label class="sort-box"><span>Sắp xếp theo</span><select name="sx" form="f-market" data-autosubmit>${opt('', 'Đề xuất', f.sort)}${opt('gia-tang', 'Giá thấp đến cao', f.sort)}${opt('gia-giam', 'Giá cao đến thấp', f.sort)}${opt('moi', 'Mới nhất', f.sort)}</select></label></div>
     ${list.length ? `<div class="grid3">${list.map((p) => productCard(p, supById[p.supplier_id])).join('')}</div>` : '<div class="empty-f"><p>Không có sản phẩm phù hợp bộ lọc.</p><a class="btn light" href="/marketplace">Xem tất cả sản phẩm</a></div>'}
     <p class="small" style="color:var(--copper);margin-top:20px">Giá là giá tham khảo, kèm thời điểm cập nhật. Thông tin sản phẩm minh bạch về giá, thành phần, số lượng, khu vực phục vụ và điều kiện giao hàng.</p>
   </div>

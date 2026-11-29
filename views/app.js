@@ -12,7 +12,7 @@ function shell({ title, path, page, nav, navTitle, head = '', hero, data, plain 
     : '';
   let body;
   if (nav) body = `${hero ? pageHero(hero) : ''}<div class="wrap app-shell">${side}<div>${head}<div id="app">${SK}</div></div></div>`;
-  else if (plain) body = `${hero ? pageHero(hero) : ''}<div id="app"><div class="wrap" style="padding:40px 0">${SK}</div></div>`;
+  else if (plain) body = `${hero ? pageHero(hero) : ''}<div id="app"><div class="wrap" style="padding-top:40px;padding-bottom:40px">${SK}</div></div>`;
   else body = `${hero ? pageHero(hero) : ''}<div class="wrap">${head}<div id="app">${SK}</div></div>`;
   return layout({ title, path, page, body, noindex: true, data });
 }
