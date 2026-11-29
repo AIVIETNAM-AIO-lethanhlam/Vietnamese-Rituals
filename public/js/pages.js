@@ -103,7 +103,7 @@
         const isToday = d.getTime() === today().getTime();
         const kinds = new Set(out.map((o) => o.kind));
         const hl = kinds.has('gov') ? ' hl-gov' : kinds.has('sys') ? ' hl-sys' : kinds.has('fam') ? ' hl-fam' : '';
-        cells.push(`<button class="day${d.getMonth() !== m ? ' other' : ''}${isToday ? ' today' : ''}${hl}" data-date="${isoDate(d)}" aria-label="${dateVN(d)}${isToday ? ' (hôm nay)' : ''}, âm lịch ${l.day}/${l.month}${out.length ? ', ' + out.map((o) => o.name).join(', ') : ''}"><span class="day-top"><span class="d">${d.getDate()}</span></span><span class="l${l.day === 1 || l.day === 15 ? ' key' : ''}">${l.day === 1 ? `1/${l.month}${l.leap ? 'N' : ''}` : l.day}</span>${out.slice(0, 2).map((o) => `<span class="label ${o.kind}">${esc(o.name)}</span>`).join('')}${out.length > 2 ? `<span class="label more">+${out.length - 2}</span>` : ''}</button>`);
+        cells.push(`<button class="day${d.getMonth() !== m ? ' other' : ''}${isToday ? ' today' : ''}${hl}" data-date="${isoDate(d)}" aria-label="${dateVN(d)}${isToday ? ' (hôm nay)' : ''}, âm lịch ${l.day}/${l.month}${out.length ? ', ' + out.map((o) => o.name).join(', ') : ''}"><span class="day-top"><span class="d">${d.getDate()}</span></span><span class="l${l.day === 1 || l.day === 15 ? ' key' : ''}">${l.day === 1 ? `1/${l.month}${l.leap ? 'N' : ''}` : l.day}</span>${out.slice(0, 1).map((o) => `<span class="label ${o.kind}">${esc(o.name)}</span>`).join('')}${out.length > 1 ? `<span class="label more">+${out.length - 1} sự kiện</span>` : ''}</button>`);
       }
       const l1 = Lunar.solarToLunar(15, m + 1, y);
       const upcoming = [];

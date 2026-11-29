@@ -565,3 +565,8 @@ select:not([multiple]) { -webkit-appearance: none; appearance: none; padding: 10
 .market-search .fchips { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 12px 10px; }
 .market-search .fchip { width: 100%; padding: 0 12px; white-space: nowrap; }
 @media (max-width: 640px) { .market-search .fchips { grid-template-columns: repeat(2, minmax(0, 1fr)); } .market-search .fchip { white-space: normal; text-align: center; } }
+/* Mọi ô ngày cao bằng nhau → các hàng ngày/âm lịch luôn thẳng hàng, kể cả ô có tên ngày lễ */
+.cal button.day { height: 118px; min-height: 0; overflow: hidden; justify-content: flex-start; }
+.cal .label { flex: none; }
+.cal .label.more { -webkit-line-clamp: 1; }
+@media (max-width: 640px) { .cal button.day { height: 64px; } .cal .label { display: none; } }
