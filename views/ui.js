@@ -30,71 +30,86 @@ const ICONS = {
   share: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 11 7.6-3.8M8.2 13l7.6 3.8"/>',
   print: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   flag: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
+  cart: '<path d="M5 8h14l-1.4 11.2a2 2 0 0 1-2 1.8H8.4a2 2 0 0 1-2-1.8L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  truck: '<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  shield: '<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/>',
+  filter: '<path d="M4 5h16l-6 8v6l-4-2v-4L4 5Z"/>',
+  minus: '<path d="M5 12h14"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
 };
 function icon(name, cls = '') {
   return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 }
 const CATEGORY_ICON = { 'Ngày giỗ': 'incense', 'Mùng Một & Rằm': 'moon', 'Lễ Tết truyền thống': 'lantern', 'Nhập trạch': 'house', 'Khai trương': 'store', 'Gia đình': 'baby' };
 
-const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#a54b18"/><path d="M16 25c-4.5 0-8-2-9-5.5 3.2 0 6.2 1.2 9 4 2.8-2.8 5.8-4 9-4-1 3.5-4.5 5.5-9 5.5Z" fill="#fdf9ed"/><path d="M16 23c-2.2-3.2-2.2-7.6 0-11.8 2.2 4.2 2.2 8.6 0 11.8Z" fill="#f3d994"/></svg>`;
+// ---------- Thương hiệu ----------
+// Logo nằm ở /public/img/logo.svg – thay file này (giữ nguyên tên) là logo trên toàn web tự cập nhật.
+const BRAND = process.env.BRAND_NAME || 'Nghi Lễ Việt';
+const LOGO = `<img class="brand-logo" src="/img/logo.svg" alt="" width="44" height="44">`;
+
+// Ảnh minh họa theo nhóm nghi lễ / bài viết (thay file trong /public/img để cập nhật)
+const RITUAL_IMG = { 'Ngày giỗ': 'dip-ngay-gio', 'Mùng Một & Rằm': 'dip-mung-mot-ram', 'Lễ Tết truyền thống': 'dip-le-tet', 'Nhập trạch': 'dip-nhap-trach', 'Khai trương': 'dip-khai-truong', 'Gia đình': 'dip-tho-cung' };
+const ritualImg = (r) => `/img/${RITUAL_IMG[r.category] || 'nl-ban-tho'}.jpg`;
+const ARTICLE_IMG = ['bv-hoa-sen', 'bv-mai-dinh', 'bv-ban-tho', 'nl-ban-tho'];
+const articleImg = (a, i = 0) => `/img/${ARTICLE_IMG[(a.id || i) % ARTICLE_IMG.length]}.jpg`;
 
 const NAV = [
-  ['/', 'Trang chủ', 'home'],
-  ['/nghi-le', 'Khám phá', 'compass'],
-  ['/lich', 'Lịch nghi lễ', 'calendar'],
-  ['/so-tay/ke-hoach', 'Kế hoạch', 'list'],
-  ['/nha-cung-cap', 'Lễ vật &amp; nơi bán', 'basket'],
-  ['/so-tay', 'Sổ tay', 'book'],
+  ['/', 'Trang chủ'],
+  ['/nghi-le', 'Khám phá nghi lễ'],
+  ['/lich', 'Lịch nghi lễ'],
+  ['/ke-hoach', 'Kế hoạch của tôi'],
+  ['/marketplace', 'Marketplace'],
+  ['/cua-toi', 'Của tôi'],
 ];
-const TABBAR = [
-  ['/', 'Trang chủ', 'home'],
-  ['/nghi-le', 'Khám phá', 'compass'],
-  ['/lich', 'Lịch', 'calendar'],
-  ['/so-tay/ke-hoach', 'Kế hoạch', 'list'],
-  ['/so-tay', 'Sổ tay', 'book'],
+const TABBAR = [['/', 'Trang chủ', 'home'], ['/nghi-le', 'Khám phá', 'compass'], ['/lich', 'Lịch', 'calendar'], ['/marketplace', 'Mua sắm', 'store'], ['/cua-toi', 'Của tôi', 'user']];
+const SECTION_OF = [
+  [/^\/(nghi-le|van-khan|bai-viet|tim-kiem|ca-nhan-hoa)/, '/nghi-le'],
+  [/^\/lich/, '/lich'],
+  [/^\/ke-hoach|^\/chia-se/, '/ke-hoach'],
+  [/^\/(marketplace|san-pham|nha-cung-cap|gio-hang|don-hang)/, '/marketplace'],
+  [/^\/(cua-toi|tai-khoan)/, '/cua-toi'],
 ];
-
 function isActive(href, path) {
   if (href === '/') return path === '/';
-  if (href === '/so-tay') return path === '/so-tay' || (path.startsWith('/so-tay/') && !path.startsWith('/so-tay/ke-hoach'));
-  return path === href || path.startsWith(href + '/') || (href === '/so-tay/ke-hoach' && path.startsWith('/ke-hoach'));
+  const sec = SECTION_OF.find(([re]) => re.test(path));
+  return sec ? sec[1] === href : path.startsWith(href);
 }
 
-/**
- * opts: { title, desc, path, body, noindex, page (data-page cho JS phía trình duyệt), data (JSON nhúng), full (bỏ .wrap) }
- */
 function layout(opts) {
-  const { title, desc = 'Hướng dẫn nghi lễ, lịch âm – dương và lập kế hoạch chuẩn bị lễ vật theo vùng miền, ngân sách và nếp nhà.', path = '/', body, noindex, page = '', data } = opts;
-  const cfg = { supabaseUrl: db.config.url, anonKey: db.config.key, demo: db.DEMO };
-  const nav = NAV.filter(([h]) => h !== '/').map(([h, t]) => `<a href="${h}"${isActive(h, path) ? ' aria-current="page"' : ''}>${t}</a>`).join('');
+  const { title, desc = 'Hướng dẫn nghi lễ, lịch âm – dương, kế hoạch chuẩn bị lễ vật theo vùng miền và ngân sách, cùng Marketplace lễ vật từ nhà cung cấp đã xác minh.', path = '/', body, noindex, page = '', data } = opts;
+  const cfg = { supabaseUrl: db.config.url, anonKey: db.config.key, demo: db.DEMO, brand: BRAND };
+  const nav = NAV.map(([h, t]) => `<a href="${h}"${isActive(h, path) ? ' aria-current="page"' : ''}>${t}</a>`).join('');
   const tab = TABBAR.map(([h, t, i]) => `<a href="${h}"${isActive(h, path) ? ' aria-current="page"' : ''}>${icon(i)}<span>${t}</span></a>`).join('');
+  const year = new Date().getFullYear();
   return `<!doctype html>
 <html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title ? `${title} – Nghi Lễ Việt` : 'Nghi Lễ Việt – chuẩn bị nghi lễ theo nếp nhà')}</title>
+<title>${esc(title ? `${title} – ${BRAND}` : `${BRAND} – giữ nếp nhà, trọn lễ nghi`)}</title>
 <meta name="description" content="${esc(desc)}">
 ${noindex ? '<meta name="robots" content="noindex">' : ''}
-<meta name="theme-color" content="#a54b18">
+<meta name="theme-color" content="#6f3118">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Lora:wght@500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/site.css">
 </head>
 <body data-page="${esc(page)}">
 <a class="skip" href="#main">Bỏ qua tới nội dung</a>
 ${db.DEMO ? '<div class="demo-bar">Bản chạy thử với dữ liệu mẫu – bạn đang đăng nhập bằng tài khoản demo có quyền quản trị. <a href="/admin">Xem trang quản trị</a></div>' : ''}
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="/">${LOGO}<span>Nghi Lễ Việt</span></a>
+    <a class="brand" href="/">${LOGO}<span>${esc(BRAND)}</span></a>
     <nav class="nav" aria-label="Điều hướng chính">${nav}</nav>
     <div class="head-actions">
-      ${path === '/' ? '' : `<a class="icon-btn head-search" href="/tim-kiem" aria-label="Tìm kiếm">${icon('search')}</a>`}
-      <a class="icon-btn" href="/so-tay/ke-hoach" aria-label="Danh sách cần mua" data-need-count>${icon('basket')}</a>
       <div class="notif" data-notif><button type="button" class="icon-btn" aria-label="Thông báo" aria-haspopup="true" aria-expanded="false">${icon('bell')}</button><div class="notif-panel" hidden></div></div>
-      <span data-account><a class="btn small ghost" href="/dang-nhap">Đăng nhập</a></span>
+      <a class="icon-btn" href="/gio-hang" aria-label="Giỏ hàng" data-cart-count>${icon('cart')}</a>
+      <span data-account><a class="avatar-btn" href="/dang-nhap" aria-label="Đăng nhập">${icon('user')}</a></span>
     </div>
   </div>
 </header>
@@ -102,14 +117,13 @@ ${db.DEMO ? '<div class="demo-bar">Bản chạy thử với dữ liệu mẫu �
 <footer class="site-footer">
   <div class="wrap">
     <div class="cols">
-      <div>
-        <a class="brand" href="/">${LOGO}<span>Nghi Lễ Việt</span></a>
-        <p style="margin-top:12px;max-width:36ch">Hướng dẫn nghi lễ có nguồn, lịch âm – dương và kế hoạch chuẩn bị vừa túi tiền cho từng gia đình.</p>
-      </div>
-      <div><h4>Khám phá</h4><ul><li><a href="/nghi-le">Nghi lễ</a></li><li><a href="/van-khan">Văn khấn</a></li><li><a href="/bai-viet">Bài viết</a></li><li><a href="/hoi-dap">Hỏi trợ lý</a></li></ul></div>
-      <div><h4>Chuẩn bị</h4><ul><li><a href="/lich">Lịch nghi lễ</a></li><li><a href="/le-vat">Lễ vật</a></li><li><a href="/nha-cung-cap">Nơi bán</a></li><li><a href="/ban-hang/dang-ky">Đăng ký bán hàng</a></li></ul></div>
-      <div><h4>Hỗ trợ</h4><ul><li><a href="/ho-tro">Câu hỏi thường gặp</a></li><li><a href="/gioi-thieu">Giới thiệu</a></li><li><a href="/chinh-sach/quyen-rieng-tu">Quyền riêng tư</a></li><li><a href="/chinh-sach/dieu-khoan">Điều khoản</a></li></ul></div>
+      <div><h4>Thông tin thương hiệu</h4><ul><li><a href="/gioi-thieu">Giới thiệu ${esc(BRAND)}</a></li><li><a href="/bai-viet">Câu chuyện văn hóa</a></li></ul></div>
+      <div><h4>Chính sách</h4><ul><li><a href="/chinh-sach/dieu-khoan">Điều khoản sử dụng</a></li><li><a href="/chinh-sach/quyen-rieng-tu">Quyền riêng tư</a></li><li><a href="/chinh-sach/dat-hang">Đặt hàng & giao nhận</a></li></ul></div>
+      <div><h4>Hỗ trợ khách hàng</h4><ul><li><a href="/ho-tro">Trung tâm hỗ trợ</a></li><li><a href="/cua-toi#don-hang">Theo dõi đơn hàng</a></li></ul></div>
+      <div><h4>Đăng ký nhà cung cấp</h4><ul><li><a href="/hop-tac">Hợp tác cùng ${esc(BRAND)}</a></li><li><a href="/ban-hang">Trung tâm người bán</a></li></ul></div>
+      <div><h4>Thông tin liên hệ</h4><ul><li><a href="mailto:hotro@nghileviet.vn">hotro@nghileviet.vn</a></li><li>Hằng ngày 8:00 – 20:00</li></ul></div>
     </div>
+    <p class="copyright">© ${year} ${esc(BRAND)}. Nội dung nghi lễ mang tính tham khảo.</p>
   </div>
 </footer>
 <nav class="tabbar" aria-label="Điều hướng nhanh">${tab}</nav>
@@ -123,33 +137,48 @@ ${db.DEMO ? '' : '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-j
 </html>`;
 }
 
-/* Ảnh minh họa mặc định cho sản phẩm (khi cửa hàng chưa tải ảnh thật) – vẽ bằng SVG theo nhóm lễ vật */
-const THUMBS = {
-  'Hương đèn': '<rect x="14" y="40" width="36" height="14" rx="4" fill="#a54b18"/><rect x="12" y="38" width="40" height="5" rx="2" fill="#823919"/><path d="M24 38V14M32 38V10M40 38V14" stroke="#3f1809" stroke-width="2.4" stroke-linecap="round"/><circle cx="24" cy="13" r="2" fill="#e8aa37"/><circle cx="32" cy="9" r="2" fill="#e8aa37"/><circle cx="40" cy="13" r="2" fill="#e8aa37"/>',
-  'Hoa': '<path d="M32 54V30" stroke="#5f7a3a" stroke-width="3" stroke-linecap="round"/><path d="M32 44c-6-1-10-5-11-10 6 0 10 4 11 10Z" fill="#7d9a4a"/><g fill="#e8aa37"><ellipse cx="32" cy="16" rx="6" ry="9"/><ellipse cx="32" cy="32" rx="6" ry="9"/><ellipse cx="24" cy="24" rx="9" ry="6"/><ellipse cx="40" cy="24" rx="9" ry="6"/></g><circle cx="32" cy="24" r="5" fill="#a54b18"/>',
-  'Trái cây': '<path d="M10 44h44l-4 10H14Z" fill="#a54b18"/><circle cx="22" cy="36" r="9" fill="#e8aa37"/><circle cx="42" cy="36" r="9" fill="#c8632a"/><circle cx="32" cy="26" r="9" fill="#7d9a4a"/><path d="M32 17c0-3 2-5 5-6" stroke="#3f1809" stroke-width="2" stroke-linecap="round" fill="none"/>',
-  'Đồ cúng khô': '<path d="M14 30h36l-4 22H18Z" fill="#a54b18"/><ellipse cx="32" cy="30" rx="18" ry="5" fill="#fdf9ed" stroke="#823919" stroke-width="2"/><g fill="#e8aa37"><circle cx="26" cy="28" r="1.6"/><circle cx="32" cy="27" r="1.6"/><circle cx="38" cy="29" r="1.6"/><circle cx="30" cy="31" r="1.4"/></g><rect x="22" y="12" width="20" height="12" rx="3" fill="#e8aa37"/><path d="M26 18h12" stroke="#823919" stroke-width="2"/>',
-  'Món mặn': '<ellipse cx="32" cy="46" rx="24" ry="7" fill="#fdf9ed" stroke="#823919" stroke-width="2"/><path d="M16 44c0-12 7-20 16-20s16 8 16 20Z" fill="#c8632a"/><path d="M22 36c3-4 7-6 10-6" stroke="#f3d994" stroke-width="2.4" stroke-linecap="round" fill="none"/>',
-  'Món ngọt': '<path d="M12 30h40c0 13-9 22-20 22S12 43 12 30Z" fill="#a54b18"/><ellipse cx="32" cy="30" rx="20" ry="5" fill="#e8aa37"/><circle cx="26" cy="29" r="3" fill="#fdf9ed"/><circle cx="35" cy="30" r="3" fill="#fdf9ed"/><path d="M40 12 34 30" stroke="#3f1809" stroke-width="2.4" stroke-linecap="round"/>',
-  'Món chay': '<ellipse cx="32" cy="46" rx="24" ry="7" fill="#fdf9ed" stroke="#823919" stroke-width="2"/><path d="M18 42c0-14 10-24 24-26-1 14-10 24-24 26Z" fill="#7d9a4a"/><path d="M20 40 38 22" stroke="#4d6630" stroke-width="2" stroke-linecap="round"/><rect x="34" y="34" width="12" height="9" rx="2" fill="#f3d994" stroke="#e8aa37"/>',
-  'Lễ vật đặc biệt': '<rect x="16" y="16" width="32" height="32" rx="3" fill="#7d9a4a"/><path d="M32 16v32M16 32h32" stroke="#f3d994" stroke-width="3"/><rect x="16" y="16" width="32" height="32" rx="3" fill="none" stroke="#4d6630" stroke-width="2"/>',
-  'Mâm cúng trọn gói': '<ellipse cx="32" cy="44" rx="26" ry="10" fill="#a54b18"/><ellipse cx="32" cy="41" rx="26" ry="10" fill="#e8aa37"/><circle cx="20" cy="38" r="6" fill="#fdf9ed" stroke="#823919" stroke-width="1.5"/><circle cx="44" cy="38" r="6" fill="#fdf9ed" stroke="#823919" stroke-width="1.5"/><circle cx="32" cy="45" r="6" fill="#fdf9ed" stroke="#823919" stroke-width="1.5"/><circle cx="20" cy="37" r="3" fill="#c8632a"/><circle cx="44" cy="37" r="3" fill="#7d9a4a"/><circle cx="32" cy="44" r="3" fill="#e8aa37"/><circle cx="32" cy="30" r="6" fill="#c8632a"/>',
-  'Khác': '<path d="M12 26h40l-4 26H16Z" fill="#a54b18"/><path d="m20 26 12-14 12 14" stroke="#3f1809" stroke-width="2.4" fill="none" stroke-linejoin="round"/>',
-};
-function productThumb(p, group) {
-  if (p.image_url) return `<img class="thumb" src="${esc(p.image_url)}" alt="" loading="lazy" width="64" height="64">`;
-  return `<svg class="thumb" viewBox="0 0 64 64" aria-hidden="true">${THUMBS[group] || THUMBS['Khác']}</svg>`;
-}
-
+// ---------- Thành phần dùng chung ----------
 function crumbs(items) {
   return `<nav class="crumbs" aria-label="Đường dẫn">${items.map(([h, t], i) => (i < items.length - 1 ? `<a href="${h}">${esc(t)}</a><span class="sep" aria-hidden="true">/</span>` : `<span aria-current="page">${esc(t)}</span>`)).join('')}</nav>`;
 }
-
+/** Dải tiêu đề màu đồng ở đầu mỗi trang (theo Figma) */
+function pageHero({ crumbs: cr, title, lede, actions = '', extra = '', compact = false }) {
+  return `<section class="page-hero${compact ? ' compact' : ''}"><div class="wrap">
+    ${cr ? crumbs(cr) : ''}
+    <h1>${esc(title)}</h1>
+    ${lede ? `<p class="lede">${lede}</p>` : ''}
+    ${actions ? `<div class="hero-actions">${actions}</div>` : ''}
+    ${extra}
+  </div></section>`;
+}
+function sectionHead(eyebrow, title, link) {
+  return `<div class="section-head"><div>${eyebrow ? `<p class="eyebrow">${esc(eyebrow)}</p>` : ''}<h2>${esc(title)}</h2></div>${link ? `<a class="more" href="${link[0]}">${esc(link[1])} <span aria-hidden="true">→</span></a>` : ''}</div>`;
+}
+function productCard(p, supplier, opts = {}) {
+  const img = (p.images && p.images[0]) || '/img/sp-trai-cay.jpg';
+  const price = p.options && p.options.length > 1 ? `Từ ${vnd(Math.min(...p.options.map((o) => o.price)))}` : vnd(p.price_low);
+  return `<article class="p-card">
+    <a class="p-img" href="/san-pham/${esc(p.slug)}"><img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy"></a>
+    <div class="p-body">
+      <h3><a href="/san-pham/${esc(p.slug)}">${esc(p.name)}</a></h3>
+      <p class="p-price">${price}<span>/${esc(p.unit || '')}</span></p>
+      ${supplier ? `<p class="p-meta">${esc(supplier.name)} · ${esc(supplier.province || '')}</p>` : ''}
+      ${opts.note ? `<p class="p-note">${opts.note}</p>` : `<p class="p-note">Giá tham khảo · cập nhật ${dateVN(p.updated_at)}</p>`}
+    </div>
+  </article>`;
+}
+function supplierCard(s) {
+  const initials = String(s.name || '?').replace(/\(.*\)/, '').trim().split(/\s+/).slice(-2).map((w) => w[0]).join('').toUpperCase();
+  return `<a class="s-card" href="/nha-cung-cap/${esc(s.slug)}">
+    <span class="s-logo">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="">` : esc(initials)}</span>
+    <span class="s-body"><strong>${esc(s.name)}</strong><span>${esc(s.province || '')} · ${esc((s.product_groups || []).slice(0, 2).join(', ') || s.type || '')}</span>
+    <span class="s-status${s.verified ? ' ok' : ''}">${s.verified ? 'Đã xác minh' : 'Chưa xác minh'}</span></span>
+  </a>`;
+}
 function needTag(n) {
   const t = { 'bat-buoc': 'Bắt buộc', 'nen-co': 'Nên có', 'tuy-chon': 'Tùy chọn' }[n] || n;
   return `<span class="need ${n}">${t}</span>`;
 }
-
 function dateVN(d) {
   if (!d) return '';
   const x = new Date(d);
@@ -157,28 +186,10 @@ function dateVN(d) {
 }
 const WEEKDAY = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 const LUNAR_MONTH = ['Giêng', 'Hai', 'Ba', 'Tư', 'Năm', 'Sáu', 'Bảy', 'Tám', 'Chín', 'Mười', 'Mười một', 'Chạp'];
-
-function supplierCard(s, opts = {}) {
-  return `<article class="card supplier-card">
-    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
-      <h3><a href="/nha-cung-cap/${esc(s.slug)}">${esc(s.name)}</a></h3>
-      ${s.verified ? '<span class="tag verified">Đã xác minh</span>' : '<span class="tag">Chưa xác minh</span>'}
-    </div>
-    <p>${esc(s.type || '')}, ${esc(s.district || '')}, ${esc(s.province || '')}</p>
-    ${opts.extra || ''}
-    <p class="small muted">Giao hàng: ${esc(s.delivery_area || 'Liên hệ')}</p>
-    <div class="contact">
-      <a class="btn small" href="https://zalo.me/${esc(s.zalo || s.phone)}" target="_blank" rel="noopener" data-lead="${s.id}" data-channel="zalo">Nhắn Zalo</a>
-      <a class="btn small quiet" href="tel:${esc(s.phone)}" data-lead="${s.id}" data-channel="phone">${icon('phone')}Gọi</a>
-    </div>
-  </article>`;
-}
-
 function reportButton(type, id) {
   return `<button class="linkish small" data-report="${esc(type)}" data-report-id="${esc(id)}">Báo thông tin chưa đúng</button>`;
 }
-
 /** 'Miền Nam' -> 'miền Nam' khi đứng giữa câu */
 const regionInline = (name) => String(name || '').replace(/^Miền/, 'miền');
 
-module.exports = { productThumb, regionInline, layout, icon, crumbs, needTag, dateVN, WEEKDAY, LUNAR_MONTH, CATEGORY_ICON, supplierCard, reportButton, esc, vnd, LOGO };
+module.exports = { BRAND, LOGO, layout, icon, crumbs, pageHero, sectionHead, productCard, supplierCard, needTag, dateVN, WEEKDAY, LUNAR_MONTH, CATEGORY_ICON, reportButton, regionInline, ritualImg, articleImg, esc, vnd };

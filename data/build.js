@@ -3,7 +3,6 @@
  * Dùng cho: chế độ demo (lib/db.js) và sinh SQL (scripts/gen-seed-sql.js).
  */
 const S = require('./seed');
-const { normalize } = require('../lib/text');
 
 const SUBS = { 'hoa-hue': 'hoa-cuc', 'hoa-sen': 'hoa-cuc', 'hoa-lay-on': 'hoa-cuc', 'heo-quay': 'ga-luoc', 'gio-lua': 'nem-ran', 'ga-luoc': 'thit-kho', 'thit-kho': 'ga-luoc' };
 
@@ -62,61 +61,21 @@ function build() {
     author: 'Ban biên tập (mẫu)', sources: [], status: 'published', sponsored: false, published_at: now, updated_at: now,
   }));
 
-  t.suppliers = [];
-  t.supplier_products = [];
-  S.SUPPLIERS.forEach((s, i) => {
-    const id = i + 1;
-    t.suppliers.push({
-      id, slug: s.slug, name: s.name, type: s.type, province: s.province, district: s.district, address: s.address,
-      lat: s.lat, lng: s.lng, phone: s.phone, zalo: s.zalo, website: null,
+  const C = require('./catalog');
+  t.suppliers = S.SUPPLIERS.map((s, i) => {
+    const x = C.SUPPLIER_EXTRA[s.slug] || {};
+    return {
+      id: i + 1, slug: s.slug, name: s.name, type: s.type, province: s.province, district: s.district, address: s.address,
+      lat: s.lat, lng: s.lng, phone: s.phone, zalo: s.zalo, website: null, email: x.email || null, contact_name: x.contact_name || null,
+      branches: x.branches || [], logo_url: null, cover_url: null,
       opening_hours: { mon_sat: '06:30–20:00', sun: '07:00–18:00', holiday: 'Mở sớm từ 5:30 ngày Rằm, mùng Một' },
       delivery_area: s.delivery, product_groups: s.groups, verified: s.verified, verified_at: s.verified ? now : null,
-      status: 'approved', description: 'Cửa hàng mẫu để minh họa – không phải cửa hàng thật.', owner_id: null, created_at: now,
-    });
-    for (const [slug, price, unit] of s.products) {
-      const it = t.offering_items.find((x) => x.slug === slug);
-      t.supplier_products.push({ id: t.supplier_products.length + 1, supplier_id: id, item_id: it.id, name: it.name, kind: 'item', price_low: price, price_high: null, unit, components: null, serves: null, diet: null, in_stock: true, status: 'approved', updated_at: now });
-    }
-    for (const [name, price, components, serves, diet] of s.trays || []) {
-      t.supplier_products.push({ id: t.supplier_products.length + 1, supplier_id: id, item_id: null, name, kind: 'tray', price_low: price, price_high: null, unit: 'mâm', components, serves, diet, in_stock: true, status: 'approved', updated_at: now });
-    }
+      verify_checklist: {}, status: 'approved', description: 'Nhà cung cấp mẫu để minh họa – không phải cửa hàng thật.', owner_id: null, created_at: now,
+    };
   });
-
-  t.knowledge_chunks = buildChunks(t);
-
-  // Hàng chờ duyệt AI và bộ câu hỏi kiểm thử (mẫu)
-  t.ai_answers = S.DEMO.aiPending.map((a, i) => ({
-    id: i + 1, question: a.question, normalized_question: normalize(a.question), cache_key: `${a.intent.ritual || '-'}|-|-`,
-    intent: a.intent, answer: { blocks: [{ type: 'text', text: 'Chưa có thông tin đã kiểm duyệt cho câu hỏi này. Biên tập viên cần bổ sung nội dung.' }] },
-    answer_text: 'Chưa có thông tin đã kiểm duyệt cho câu hỏi này.', sources: [], source_versions: {}, no_source: true,
-    status: 'pending', provider: 'retrieval', tokens_in: 0, tokens_out: 0, hit_count: [7, 3, 5][i], helpful: 0, not_helpful: [1, 0, 2][i], created_at: now,
-  }));
-  t.ai_eval_cases = S.DEMO.evalCases.map(([question, expected], i) => ({ id: i + 1, question, expected_keywords: expected, last_result: null, last_run_at: null }));
+  // Sản phẩm Marketplace: do quản trị viên đăng, gắn với nhà cung cấp
+  t.supplier_products = C.catalogRows(Object.fromEntries(t.suppliers.map((s) => [s.slug, s.id])), now);
   return t;
 }
 
-function buildChunks(t) {
-  const chunks = [];
-  const add = (ckey, source_type, source_slug, title, content, url) => chunks.push({ id: chunks.length + 1, ckey, source_type, source_slug, title, content, url, version: 1, norm: normalize(title + ' ' + content) });
-  const itemById = Object.fromEntries(t.offering_items.map((r) => [r.id, r]));
-  const REG = { bac: 'miền Bắc', trung: 'miền Trung', nam: 'miền Nam' };
-  for (const r of t.rituals) {
-    const url = `/nghi-le/${r.slug}`;
-    add(`ritual:${r.slug}:meaning`, 'ritual', r.slug, `${r.name} – ý nghĩa`, r.meaning, url);
-    add(`ritual:${r.slug}:time`, 'ritual', r.slug, `${r.name} – thời gian`, r.time_note, url);
-    add(`ritual:${r.slug}:steps`, 'ritual', r.slug, `${r.name} – trình tự`, (t.ritual_variants.find((v) => v.ritual_id === r.id)?.steps || []).join(' '), url);
-    add(`ritual:${r.slug}:layout`, 'ritual', r.slug, `${r.name} – cách bày mâm`, r.tray_layout, url);
-    r.faq.forEach((f, i) => add(`ritual:${r.slug}:faq${i}`, 'ritual', r.slug, `${r.name} – ${f.q}`, f.a, url));
-    for (const v of t.ritual_variants.filter((x) => x.ritual_id === r.id)) {
-      const names = t.variant_items.filter((x) => x.variant_id === v.id).map((x) => itemById[x.item_id].name.toLowerCase());
-      add(`ritual:${r.slug}:items:${v.region}:${v.diet}`, 'ritual', r.slug, `${r.name} – lễ vật ${REG[v.region]} (${v.diet === 'chay' ? 'chay' : 'mặn'})`, `Lễ vật ${r.name.toLowerCase()} ${REG[v.region]} thường gồm: ${names.join(', ')}.`, url + `?vung=${v.region}`);
-    }
-  }
-  for (const a of t.articles) {
-    a.body.split('\n\n').forEach((p, i) => add(`article:${a.slug}:${i}`, 'article', a.slug, a.title, p, `/bai-viet/${a.slug}`));
-  }
-  for (const it of t.offering_items) add(`item:${it.slug}`, 'item', it.slug, it.name, it.meaning, `/le-vat/${it.slug}`);
-  return chunks;
-}
-
-module.exports = { build, buildChunks };
+module.exports = { build };

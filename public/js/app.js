@@ -89,7 +89,7 @@
     },
     async signInEmail(email, next) {
       if (!sb) throw new Error('Chế độ demo không gửi email.');
-      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + (next || '/so-tay') } });
+      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + (next || '/cua-toi') } });
       if (error) throw new Error(error.message);
     },
     async signInPassword(email, password) {
@@ -97,8 +97,15 @@
       const { error } = await sb.auth.signInWithPassword({ email, password });
       if (error) throw new Error(/invalid login/i.test(error.message) ? 'Email hoặc mật khẩu chưa đúng.' : error.message);
     },
+    async signUp({ email, password, full_name, phone }, next) {
+      if (!sb) throw new Error('Chế độ demo không tạo tài khoản mới.');
+      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name, phone, consent: true }, emailRedirectTo: location.origin + (next || '/cua-toi') } });
+      if (error) throw new Error(/already registered|already been registered/i.test(error.message) ? 'Email này đã có tài khoản. Hãy đăng nhập.' : /password/i.test(error.message) ? 'Mật khẩu chưa đủ mạnh: ' + error.message : error.message);
+      if (data.user && !data.session && data.user.identities && data.user.identities.length === 0) throw new Error('Email này đã có tài khoản. Hãy đăng nhập.');
+      return data;
+    },
     async signInGoogle(next) {
-      const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + (next || '/so-tay') } });
+      const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + (next || '/cua-toi') } });
       if (error) throw new Error(error.message);
     },
     async signOut() {
@@ -269,41 +276,80 @@
   /** Tạo kế hoạch từ dữ liệu gợi ý (trang tìm kiếm hoặc kế hoạch tạm của khách) */
   async function createPlanFrom(p) {
     const ev = p.event_date ? new Date(p.event_date) : null;
-    const [plan] = await API.insert('plans', { title: p.title, ritual_id: p.ritual_id, variant_id: p.variant_id, region: p.region, diet: p.diet, level: p.level, people: p.people, budget: p.budget, event_date: ev ? isoDate(ev) : null, status: 'active' });
+    const [plan] = await API.insert('plans', { title: p.title, ritual_id: p.ritual_id, variant_id: p.variant_id, region: p.region, diet: p.diet, level: p.level, people: p.people, budget: p.budget, event_date: ev ? isoDate(ev) : null, notes: p.notes || null, status: 'active' });
     const rows = p.items.map((i, k) => ({ plan_id: plan.id, item_id: i.item_id, name: i.name, group_name: i.group_name, qty: i.qty, unit: i.unit, unit_price: i.unit_price, necessity: i.necessity, status: i.owned ? 'da-co' : 'can-mua', sort: k }));
     if (rows.length) await API.insert('plan_items', rows);
     return plan;
   }
 
   // ---------- Hành vi chung trên mọi trang ----------
+  // ---------- Giỏ hàng (lưu trên máy, đặt hàng mới gửi lên hệ thống) ----------
+  const CART_KEY = 'nlv-cart';
+  const Cart = {
+    get() { try { return JSON.parse(localStorage.getItem(CART_KEY) || '[]'); } catch (e) { return []; } },
+    save(list) { try { localStorage.setItem(CART_KEY, JSON.stringify(list)); } catch (e) { /* bộ nhớ trình duyệt bị chặn */ } Cart.badge(); },
+    add(item) {
+      const list = Cart.get();
+      const ex = list.find((x) => x.product_id === item.product_id && x.option === item.option);
+      if (ex) ex.qty = Math.min(99, ex.qty + item.qty); else list.push(item);
+      Cart.save(list);
+    },
+    setQty(i, qty) { const list = Cart.get(); if (list[i]) { list[i].qty = Math.max(1, Math.min(99, qty)); Cart.save(list); } },
+    remove(i) { const list = Cart.get(); list.splice(i, 1); Cart.save(list); },
+    clear() { Cart.save([]); },
+    count() { return Cart.get().reduce((s, x) => s + x.qty, 0); },
+    badge() {
+      const a = $('[data-cart-count]');
+      if (!a) return;
+      $('.badge', a)?.remove();
+      const n = Cart.count();
+      if (n) a.insertAdjacentHTML('beforeend', `<span class="badge">${n > 99 ? '99+' : n}</span>`);
+      a.setAttribute('aria-label', n ? `Giỏ hàng, ${n} sản phẩm` : 'Giỏ hàng');
+    },
+  };
+  async function accessToken() {
+    if (!sb) return null;
+    const { data } = await sb.auth.getSession();
+    return data.session ? data.session.access_token : null;
+  }
+  async function toggleFav(kind, ref) {
+    if (!Auth.user) { location.href = '/dang-nhap?next=' + encodeURIComponent(location.pathname + location.search); return; }
+    const ex = await API.one('favorites', { eq: { user_id: Auth.user.id, kind, ref_id: String(ref) } });
+    if (ex) { await API.remove('favorites', { eq: { id: ex.id } }); toast('Đã bỏ khỏi mục đã lưu'); return false; }
+    await API.insert('favorites', { kind, ref_id: String(ref) });
+    toast('Đã lưu – xem trong Của tôi');
+    return true;
+  }
+
+  // ---------- Hành vi chung trên mọi trang ----------
   function initCommon() {
-    // Câu mẫu ở trang chủ
-    $$('[data-example]').forEach((b) => b.addEventListener('click', () => { const t = $('#q'); t.value = b.textContent; t.focus(); }));
-    // Ghi lượt liên hệ cửa hàng
-    document.addEventListener('click', (e) => {
-      const a = e.target.closest('[data-lead]');
-      if (a) navigator.sendBeacon ? navigator.sendBeacon('/api/lead', new Blob([JSON.stringify({ supplier_id: a.dataset.lead, channel: a.dataset.channel })], { type: 'application/json' })) : post('/api/lead', { supplier_id: a.dataset.lead, channel: a.dataset.channel });
-    });
+    Cart.badge();
     // Báo thông tin chưa đúng
     $$('[data-report]').forEach((b) => b.addEventListener('click', async () => {
-      const { value, form } = await dialog('Báo thông tin chưa đúng', `<div class="field"><label for="rp-reason">Vấn đề</label><select id="rp-reason" name="reason"><option>Thông tin chưa đúng</option><option>Thiếu khác biệt vùng miền / nếp nhà</option><option>Giá không còn đúng</option><option>Cửa hàng không còn hoạt động</option><option>Khác</option></select></div><div class="field"><label for="rp-detail">Chi tiết</label><textarea id="rp-detail" name="detail" rows="3" placeholder="Nhà bạn làm khác thế nào?"></textarea></div>`, [{ label: 'Hủy', value: null }, { label: 'Gửi báo cáo', value: 'send', primary: true }]);
+      const { value, form } = await dialog('Báo thông tin chưa đúng', `<div class="field"><label for="rp-reason">Vấn đề</label><select id="rp-reason" name="reason"><option>Thông tin chưa đúng</option><option>Thiếu khác biệt vùng miền / nếp nhà</option><option>Giá hoặc thông tin cửa hàng sai</option><option>Khác</option></select></div><div class="field"><label for="rp-detail">Chi tiết</label><textarea id="rp-detail" name="detail" rows="3"></textarea></div>`, [{ label: 'Hủy', value: null }, { label: 'Gửi', value: 'ok', primary: true }]);
       if (!value) return;
       await post('/api/report', { type: b.dataset.report, id: b.dataset.reportId, ...formData(form) });
       toast('Đã gửi. Biên tập viên sẽ xem lại.');
     }));
     // Thêm vào lịch
     $$('[data-add-event]').forEach((b) => b.addEventListener('click', async () => {
-      const ev = await eventDialog({ title: b.dataset.title, ritual_id: b.dataset.ritual, day: b.dataset.lday || new Date().getDate(), month: b.dataset.lmonth || new Date().getMonth() + 1, date_type: b.dataset.lday ? 'lunar' : 'solar', recurrence: b.dataset.lday ? 'yearly' : 'once' });
+      const ev = await eventDialog({ title: b.dataset.title, ritual_id: b.dataset.ritual, day: b.dataset.lday || new Date().getDate(), month: b.dataset.lmonth || new Date().getMonth() + 1, date_type: b.dataset.lday ? 'lunar' : 'solar', recurrence: b.dataset.lday ? 'yearly' : 'once', year: new Date().getFullYear() });
       if (ev) setTimeout(() => (location.href = '/lich'), 600);
     }));
-    // Lưu yêu thích
-    $$('[data-fav]').forEach((b) => b.addEventListener('click', async () => {
-      if (!Auth.user) return (location.href = '/dang-nhap?next=' + encodeURIComponent(location.pathname));
-      const ex = await API.one('favorites', { eq: { user_id: Auth.user.id, kind: b.dataset.fav, ref_id: b.dataset.favId } });
-      if (ex) { await API.remove('favorites', { eq: { id: ex.id } }); toast('Đã bỏ khỏi yêu thích'); } else { await API.insert('favorites', { kind: b.dataset.fav, ref_id: String(b.dataset.favId) }); toast('Đã lưu vào yêu thích'); }
-    }));
+    // Lưu nghi lễ / sản phẩm / nhà cung cấp
+    document.addEventListener('click', async (e) => {
+      const r = e.target.closest('[data-save-ritual]');
+      if (r) return toggleFav('ritual', r.dataset.saveRitual);
+      const p = e.target.closest('[data-fav-product]');
+      if (p) { const on = await toggleFav('product', p.dataset.favProduct); if (on !== undefined) p.setAttribute('aria-pressed', String(on)); return; }
+      const s = e.target.closest('[data-fav-supplier]');
+      if (s) return toggleFav('supplier', s.dataset.favSupplier);
+      const pf = e.target.closest('[data-plan-from]');
+      if (pf) location.href = `/tim-kiem?loai=${pf.dataset.planFrom}&vung=${pf.dataset.vung || 'nam'}&an=${pf.dataset.an || 'man'}`;
+    });
+    // Ô chọn tự gửi form (ví dụ "Sắp xếp")
+    $$('[data-autosubmit]').forEach((s) => s.addEventListener('change', () => (s.form || document.getElementById(s.getAttribute('form')))?.submit()));
   }
-
 
   // ---------- Thông báo (chuông) ----------
   const NOTICE_DAYS = 5; // lễ phong tục & ngày nghỉ: báo trước 5 ngày
@@ -357,23 +403,22 @@
     const slot = $('[data-account]');
     if (!slot) return;
     const u = Auth.user;
-    if (u) {
-      const name = u.display_name || u.email || 'Bạn';
-      slot.innerHTML = `<a class="avatar" href="/so-tay" title="${esc(name)}" aria-label="Sổ tay của ${esc(name)}">${esc(name.trim().split(/\s+/).pop()[0] || 'B').toUpperCase()}</a>`;
-      // Đếm lời nhắc trong 7 ngày và món còn thiếu của kế hoạch gần nhất
-      try {
-        const plans = await API.select('plans', { eq: { user_id: u.id, status: 'active' }, order: 'event_date', limit: 1 });
-        if (plans[0]) {
-          const items = await API.select('plan_items', { eq: { plan_id: plans[0].id, status: 'can-mua' } });
-          const nc = $('[data-need-count]');
-          nc.href = '/ke-hoach/' + plans[0].id;
-          if (items.length) nc.insertAdjacentHTML('beforeend', `<span class="badge">${items.length}</span>`);
-        }
-      } catch (e) { /* bỏ qua */ }
-    }
+    if (!u) return;
+    const name = u.display_name || u.email || 'Bạn';
+    const sup = await API.one('suppliers', { eq: { owner_id: u.id } }).catch(() => null);
+    slot.innerHTML = `<div class="acct"><button type="button" class="avatar-btn" aria-haspopup="true" aria-expanded="false" aria-label="Tài khoản của ${esc(name)}">${esc(name.trim().split(/\s+/).pop()[0] || 'B').toUpperCase()}</button>
+      <div class="acct-menu" hidden><div class="who"><strong>${esc(name)}</strong>${esc(u.email || '')}</div>
+        <a href="/cua-toi">Của tôi</a><a href="/ke-hoach">Kế hoạch của tôi</a><a href="/cua-toi#don-hang">Đơn hàng của tôi</a>
+        ${sup || u.role === 'seller' ? '<a href="/ban-hang">Trung tâm người bán</a>' : ''}${Auth.isEditor() ? '<a href="/admin">Trang quản trị</a>' : ''}
+        <a href="/tai-khoan">Tài khoản</a><button type="button" data-signout>Đăng xuất</button></div></div>`;
+    const btn = $('.avatar-btn', slot), menu = $('.acct-menu', slot);
+    btn.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.acct')) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { menu.hidden = true; btn.focus(); } });
+    $('[data-signout]', slot).addEventListener('click', () => Auth.signOut());
   }
 
-  window.App = { CFG, sb, API, Auth, $, $$, esc, vnd, pad, isoDate, dateVN, WEEKDAY, LUNAR_MONTH, REGION, today, daysBetween, pageData, post, toast, dialog, formData, loginPrompt, errorBox, nextOfEvent, lunarText, eventDialog, createPlanFrom, stateHolidays, customaryOn, RECURRENCE_TEXT, remindLabel };
+  window.App = { Cart, accessToken, toggleFav, CFG, sb, API, Auth, $, $$, esc, vnd, pad, isoDate, dateVN, WEEKDAY, LUNAR_MONTH, REGION, today, daysBetween, pageData, post, toast, dialog, formData, loginPrompt, errorBox, nextOfEvent, lunarText, eventDialog, createPlanFrom, stateHolidays, customaryOn, RECURRENCE_TEXT, remindLabel };
 
   document.addEventListener('DOMContentLoaded', async () => {
     await Auth.init().catch(() => null);

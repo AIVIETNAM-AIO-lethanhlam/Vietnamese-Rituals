@@ -7,12 +7,12 @@ const assert = require('assert');
 const PORT = 3999;
 const BASE = `http://127.0.0.1:${PORT}`;
 const PAGES = [
-  '/', '/tim-kiem?q=gio', '/nghi-le', '/nghi-le/cung-gio', '/van-khan', '/bai-viet', '/hoi-dap', '/lich',
-  '/le-vat', '/nha-cung-cap', '/chia-se/demo-chia-se', '/dang-nhap', '/so-tay', '/so-tay/ke-hoach',
-  '/ke-hoach/11111111-1111-4111-8111-111111111111', '/so-tay/nep-nha', '/so-tay/yeu-thich', '/tai-khoan',
-  '/ban-hang/dang-ky', '/ban-hang', '/ban-hang/gian-hang', '/ban-hang/san-pham', '/admin', '/admin/noi-dung',
-  '/admin/le-vat', '/admin/nha-cung-cap', '/admin/ai', '/admin/nguoi-dung', '/ho-tro', '/gioi-thieu',
-  '/chinh-sach/dieu-khoan', '/robots.txt', '/api/health',
+  '/', '/tim-kiem?loai=cung-gio&vung=nam&an=man&nguoi=6', '/ca-nhan-hoa', '/nghi-le', '/nghi-le/cung-gio', '/van-khan', '/bai-viet', '/lich',
+  '/marketplace', '/marketplace?dm=hoa-tuoi&sx=gia-tang', '/san-pham/hoa-sen-hong-10-bong', '/nha-cung-cap/mam-cung-an-binh',
+  '/gio-hang', '/don-hang', '/chia-se/demo-chia-se', '/dang-nhap', '/dang-ky', '/cua-toi', '/ke-hoach',
+  '/ke-hoach/11111111-1111-4111-8111-111111111111', '/tai-khoan', '/hop-tac', '/ho-tro', '/gioi-thieu', '/chinh-sach/dieu-khoan',
+  '/ban-hang', '/ban-hang/cua-hang', '/admin', '/admin/don-hang', '/admin/san-pham', '/admin/nha-cung-cap', '/admin/hop-tac',
+  '/admin/noi-dung', '/admin/le-vat', '/admin/nguoi-dung', '/robots.txt', '/api/health',
 ];
 
 let failed = 0;
@@ -69,16 +69,30 @@ async function httpTests() {
       assert.strictEqual(res.status, 404);
       ok('trang lạ → 404');
     } catch (e) { bad('404', e); }
-    for (const q of ['Giỗ ông nội miền Nam cúng gì?', 'Mâm ngũ quả miền Nam gồm gì', 'Xem tử vi giúp tôi']) {
+    // Chuyển hướng từ đường dẫn cũ
+    for (const [from, to] of [['/so-tay', '/cua-toi'], ['/hoi-dap', '/']]) {
       try {
-        const res = await fetch(BASE + '/api/ask', {
-          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: q }),
-        });
-        const j = await res.json();
-        assert.ok(res.ok && (j.answer || j.text || j.refused || j.tier !== undefined), JSON.stringify(j).slice(0, 120));
-        ok(`hỏi: "${q}" → tầng ${j.tier ?? '?'}`);
-      } catch (e) { bad('hỏi: ' + q, e); }
+        const res = await fetch(BASE + from, { redirect: 'manual' });
+        assert.ok([301, 302].includes(res.status), `HTTP ${res.status}`);
+        ok(`${from} → chuyển hướng ${res.headers.get('location')}`);
+      } catch (e) { bad('chuyển hướng ' + from, e); }
     }
+    // Đặt hàng (demo): giá lấy từ CSDL, tự tách đơn theo nhà cung cấp
+    try {
+      const rpc = (name, args) => fetch(BASE + '/api/demo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'rpc', name, args }) }).then(async (r) => ({ ok: r.ok, j: await r.json() }));
+      const prods = await fetch(BASE + '/api/demo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'select', table: 'supplier_products', q: {} }) }).then((r) => r.json());
+      const a = prods.find((p) => p.slug === 'hoa-sen-hong-10-bong');
+      const b = prods.find((p) => p.supplier_id !== a.supplier_id);
+      const r = await rpc('place_order', { p: { customer_name: 'Khách thử', phone: '0901234567', address: '12 Lê Lợi, Quận 1', items: [{ product_id: a.id, option: '20 bông', qty: 2, price: 1 }, { product_id: b.id, qty: 1 }] } });
+      assert.ok(r.ok && r.j.length === 2, JSON.stringify(r.j).slice(0, 120));
+      ok('đặt hàng → tách 2 đơn theo nhà cung cấp');
+      const bad1 = await rpc('place_order', { p: { customer_name: 'A', phone: '123', address: 'x', items: [] } });
+      assert.ok(!bad1.ok, 'phải từ chối');
+      ok('đặt hàng thiếu thông tin → bị từ chối');
+      const st = await rpc('admin_set_order_status', { p_order_id: r.j[0].id, p_status: 'dang_giao', p_note: 'thử' });
+      assert.ok(st.ok);
+      ok('admin chuyển trạng thái đơn');
+    } catch (e) { bad('đặt hàng', e); }
   } finally {
     srv.kill();
   }

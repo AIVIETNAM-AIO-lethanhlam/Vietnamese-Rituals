@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">
+  <!-- Logo tạm (giống ô "Logo" trong Figma). Thay file này bằng logo thật, giữ nguyên tên logo.svg -->
+  <rect width="44" height="44" rx="10" fill="#FDF9ED"/>
+  <text x="22" y="26" text-anchor="middle" font-family="Be Vietnam Pro, Arial, sans-serif" font-size="11" font-weight="600" fill="#6F3118">Logo</text>
+</svg>

@@ -6,26 +6,15 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const db = require('./lib/db');
-const ai = require('./lib/ai');
+const M = require('./lib/market');
+const mail = require('./lib/mail');
 const C = require('./lib/content');
 const P = require('./views/public');
 const A = require('./views/app');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
-const MIME = { '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8' };
-
-// Giới hạn đơn giản số lượt hỏi AI theo IP (khách chưa đăng nhập) để kiểm soát chi phí
-const ASK_LIMIT = Number(process.env.ASK_LIMIT_PER_DAY) || 30;
-const askCount = new Map();
-function allowAsk(ip) {
-  const day = new Date().toISOString().slice(0, 10);
-  const k = `${day}|${ip}`;
-  const n = (askCount.get(k) || 0) + 1;
-  askCount.set(k, n);
-  if (askCount.size > 50000) askCount.clear();
-  return { ok: n <= ASK_LIMIT, left: Math.max(0, ASK_LIMIT - n) };
-}
+const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8' };
 
 function send(res, status, body, type = 'text/html; charset=utf-8', extra = {}) {
   res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', ...extra });
@@ -63,43 +52,49 @@ function serveStatic(res, pathname) {
 const ROUTES = [
   [/^\/$/, (req, u) => P.home(req, u)],
   [/^\/tim-kiem$/, (req, u) => P.search(req, u)],
+  [/^\/ca-nhan-hoa$/, (req, u) => P.personalize(req, u)],
   [/^\/nghi-le$/, (req, u) => P.explore(req, u)],
   [/^\/nghi-le\/([\w-]+)$/, (req, u, m) => P.ritualDetail(req, u, m[1])],
   [/^\/van-khan$/, (req, u) => P.prayers(req, u)],
   [/^\/van-khan\/([\w-]+)$/, (req, u, m) => P.prayerDetail(req, u, m[1])],
   [/^\/bai-viet$/, (req, u) => P.articles(req, u)],
   [/^\/bai-viet\/([\w-]+)$/, (req, u, m) => P.articleDetail(req, u, m[1])],
-  [/^\/hoi-dap$/, () => A.ask()],
   [/^\/lich$/, () => A.calendar()],
-  [/^\/le-vat$/, (req, u) => P.items(req, u)],
-  [/^\/le-vat\/([\w-]+)$/, (req, u, m) => P.itemDetail(req, u, m[1])],
-  [/^\/nha-cung-cap$/, (req, u) => P.suppliers(req, u)],
+  [/^\/ke-hoach$/, () => A.plans()],
+  [/^\/ke-hoach\/([\w-]+)$/, () => A.plans()],
+  [/^\/marketplace$/, (req, u) => P.marketplace(req, u)],
+  [/^\/san-pham\/([\w-]+)$/, (req, u, m) => P.productDetail(req, u, m[1])],
   [/^\/nha-cung-cap\/([\w-]+)$/, (req, u, m) => P.supplierDetail(req, u, m[1])],
+  [/^\/gio-hang$/, () => A.cart()],
+  [/^\/don-hang$/, () => A.orderDone()],
+  [/^\/cua-toi$/, () => A.mine()],
   [/^\/chia-se\/([\w-]+)$/, () => A.shared()],
   [/^\/dang-nhap$/, () => A.login()],
-  [/^\/so-tay$/, () => A.notebook()],
-  [/^\/so-tay\/ke-hoach$/, () => A.plans()],
-  [/^\/ke-hoach\/([\w-]+)$/, () => A.plan()],
-  [/^\/so-tay\/nep-nha$/, () => A.family()],
-  [/^\/so-tay\/yeu-thich$/, () => A.favorites()],
+  [/^\/dang-ky$/, () => A.signup()],
   [/^\/tai-khoan$/, () => A.account()],
-  [/^\/ban-hang\/dang-ky$/, () => A.sellerSignup()],
+  [/^\/hop-tac$/, () => P.partner()],
   [/^\/ban-hang$/, () => A.seller()],
-  [/^\/ban-hang\/gian-hang$/, () => A.sellerShop()],
-  [/^\/ban-hang\/san-pham$/, () => A.sellerProducts()],
+  [/^\/ban-hang\/cua-hang$/, () => A.sellerShop()],
   [/^\/admin$/, () => A.admin()],
+  [/^\/admin\/don-hang$/, () => A.adminOrders()],
+  [/^\/admin\/san-pham$/, () => A.adminProducts()],
+  [/^\/admin\/nha-cung-cap$/, () => A.adminSuppliers()],
+  [/^\/admin\/hop-tac$/, () => A.adminPartners()],
   [/^\/admin\/noi-dung$/, () => A.adminContent()],
   [/^\/admin\/le-vat$/, () => A.adminItems()],
-  [/^\/admin\/nha-cung-cap$/, () => A.adminSuppliers()],
-  [/^\/admin\/ai$/, () => A.adminAi()],
   [/^\/admin\/nguoi-dung$/, () => A.adminUsers()],
-  [/^\/ho-tro$/, () => P.help()],
+  [/^\/ho-tro$/, (req, u) => P.help(req, u)],
   [/^\/gioi-thieu$/, () => P.about()],
   [/^\/chinh-sach\/([\w-]+)$/, (req, u, m) => P.policy(req, u, m[1])],
 ];
+// Đường dẫn cũ → trang mới (giữ link đã chia sẻ không bị hỏng)
+const REDIRECTS = {
+  '/hoi-dap': '/nghi-le', '/so-tay': '/cua-toi', '/so-tay/ke-hoach': '/ke-hoach', '/so-tay/nep-nha': '/cua-toi#nep-nha', '/so-tay/yeu-thich': '/cua-toi#yeu-thich',
+  '/le-vat': '/marketplace', '/nha-cung-cap': '/marketplace#nha-cung-cap', '/ban-hang/dang-ky': '/hop-tac', '/ban-hang/gian-hang': '/ban-hang/cua-hang', '/ban-hang/san-pham': '/ban-hang', '/admin/ai': '/admin',
+};
 
 // Bảng chỉ cho phép thao tác trong chế độ demo (mô phỏng API Supabase)
-const DEMO_TABLES = new Set(['profiles', 'family_profiles', 'family_members', 'events', 'event_overrides', 'plans', 'plan_items', 'share_links', 'favorites', 'suppliers', 'supplier_products', 'ai_answers', 'ai_queries', 'ai_eval_cases', 'content_reports', 'audit_log', 'rituals', 'ritual_variants', 'variant_items', 'offering_items', 'price_reference', 'prayers', 'articles', 'knowledge_chunks', 'lead_clicks', 'reminders']);
+const DEMO_TABLES = new Set(['profiles', 'family_profiles', 'family_members', 'events', 'event_overrides', 'plans', 'plan_items', 'share_links', 'favorites', 'suppliers', 'supplier_products', 'orders', 'order_items', 'order_events', 'partner_requests', 'content_reports', 'audit_log', 'rituals', 'ritual_variants', 'variant_items', 'offering_items', 'price_reference', 'prayers', 'articles', 'reminders']);
 
 async function api(req, res, url) {
   const p = url.pathname;
@@ -109,36 +104,41 @@ async function api(req, res, url) {
   const b = await readBody(req).catch(() => null);
   if (!b) return json(res, 400, { error: 'Dữ liệu không hợp lệ' });
 
-  if (p === '/api/ask') {
-    const lim = allowAsk(ip);
-    if (!lim.ok && !b.loggedIn) return json(res, 429, { error: `Bạn đã hỏi ${ASK_LIMIT} câu hôm nay. Đăng nhập để hỏi tiếp, hoặc quay lại vào ngày mai.` });
-    const ctx = {};
-    if (b.ritual) ctx.ritual = String(b.ritual).slice(0, 60);
-    const r = await ai.ask(b.question, { context: ctx });
-    return json(res, 200, { ...r, left: lim.left });
-  }
-  if (p === '/api/ask/eval') {
-    // Chạy bộ câu hỏi kiểm thử, không lưu (dành cho trang quản trị)
-    const cases = Array.isArray(b.cases) ? b.cases.slice(0, 50) : [];
+  if (p === '/api/orders/notify') {
+    // Gửi email báo đơn cho nhà cung cấp. Dữ liệu đơn đọc bằng phiên đăng nhập của người đặt (RLS),
+    // nên chỉ người đặt hoặc quản trị viên kích hoạt được, và mỗi đơn chỉ gửi một lần.
+    const ids = (Array.isArray(b.order_ids) ? b.order_ids : []).slice(0, 10).map(String);
+    const token = typeof b.token === 'string' ? b.token : undefined;
+    const base = process.env.PUBLIC_URL || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
     const out = [];
-    for (const c of cases) {
-      const r = await ai.ask(c.question, { dryRun: true });
-      const text = (r.answer.blocks || []).map((x) => x.text || (x.items || []).join(' ')).join(' ').toLowerCase();
-      const hits = (c.expected_keywords || []).filter((k) => text.includes(String(k).toLowerCase()));
-      out.push({ id: c.id, tier: r.tier, status: r.status, pass: hits.length === (c.expected_keywords || []).length, hits, answer: text.slice(0, 400) });
+    for (const id of ids) {
+      try {
+        const info = await db.rpc('order_notify_info', { p_order_id: id }, token);
+        if (!info || !info.order) { out.push({ id, sent: false, reason: 'Không có quyền' }); continue; }
+        if (info.order.notified_at && !b.resend) { out.push({ id, sent: false, reason: 'Đã gửi trước đó' }); continue; }
+        const r = await mail.sendOrderEmail(info, base);
+        if (r.sent || db.DEMO) await db.rpc('mark_order_notified', { p_order_id: id }, token).catch(() => null);
+        out.push({ id, ...r });
+      } catch (e) {
+        out.push({ id, sent: false, reason: 'Lỗi gửi email' });
+        console.error('[email]', e.message);
+      }
     }
-    return json(res, 200, { results: out });
+    return json(res, 200, { results: out, email_enabled: mail.enabled() });
   }
-  if (p === '/api/feedback') {
-    await db.rpc('ai_feedback', { p_id: Number(b.id), p_helpful: !!b.helpful }).catch(() => {});
-    return json(res, 200, { ok: true });
-  }
-  if (p === '/api/lead') {
-    await db.rpc('log_lead', { p_supplier_id: Number(b.supplier_id), p_channel: String(b.channel), p_plan_id: b.plan_id || null }).catch(() => {});
-    return json(res, 200, { ok: true });
+  if (p === '/api/orders/preview-email' && db.DEMO) {
+    const info = await db.rpc('order_notify_info', { p_order_id: String(b.id) });
+    if (!info) return json(res, 404, { error: 'Không thấy đơn' });
+    return send(res, 200, mail.orderEmailHtml(info, `http://${req.headers.host}`));
   }
   if (p === '/api/report') {
     await db.rpc('report_content', { p_target_type: String(b.type || ''), p_target_id: String(b.id || ''), p_reason: String(b.reason || ''), p_detail: String(b.detail || '') }).catch(() => {});
+    return json(res, 200, { ok: true });
+  }
+  if (p === '/api/cache/refresh') {
+    // Trang quản trị gọi sau khi sửa sản phẩm / nội dung để trang công khai cập nhật ngay
+    M.invalidate();
+    C.invalidate();
     return json(res, 200, { ok: true });
   }
   if (p === '/api/shared') {
@@ -156,11 +156,15 @@ async function api(req, res, url) {
     const { op, table } = b;
     if (op === 'me') return json(res, 200, (await db.select('profiles', {}))[0]);
     if (op === 'rpc') {
-      if (b.name === 'rebuild_knowledge') C.invalidate();
-      return json(res, 200, await db.rpc(b.name, b.args || {}));
+      try {
+        return json(res, 200, await db.rpc(b.name, b.args || {}));
+      } catch (e) {
+        return json(res, 400, { error: e.message });
+      }
     }
     if (!DEMO_TABLES.has(table)) return json(res, 400, { error: 'Bảng không hợp lệ' });
     if (['rituals', 'offering_items', 'price_reference', 'prayers', 'articles', 'ritual_variants', 'variant_items'].includes(table) && op !== 'select') C.invalidate();
+    if (['supplier_products', 'suppliers'].includes(table) && op !== 'select') M.invalidate();
     if (op === 'select') return json(res, 200, await db.select(table, b.q || {}));
     if (op === 'insert') return json(res, 200, await db.insert(table, b.row));
     if (op === 'update') return json(res, 200, await db.update(table, b.q || {}, b.patch || {}));
@@ -175,7 +179,8 @@ const server = http.createServer(async (req, res) => {
   const pathname = decodeURIComponent(url.pathname).replace(/\/+$/, '') || '/';
   try {
     if (pathname.startsWith('/api/')) return await api(req, res, url);
-    if (pathname === '/robots.txt') return send(res, 200, 'User-agent: *\nDisallow: /so-tay\nDisallow: /ke-hoach\nDisallow: /admin\nDisallow: /ban-hang\nDisallow: /chia-se\nDisallow: /tai-khoan\n', 'text/plain');
+    if (REDIRECTS[pathname]) return send(res, 301, '', 'text/plain', { Location: REDIRECTS[pathname] });
+    if (pathname === '/robots.txt') return send(res, 200, 'User-agent: *\nDisallow: /ke-hoach\nDisallow: /cua-toi\nDisallow: /gio-hang\nDisallow: /don-hang\nDisallow: /admin\nDisallow: /ban-hang\nDisallow: /chia-se\nDisallow: /tai-khoan\n', 'text/plain');
     if (pathname.includes('.') && serveStatic(res, pathname)) return;
     for (const [re, handler] of ROUTES) {
       const m = pathname.match(re);

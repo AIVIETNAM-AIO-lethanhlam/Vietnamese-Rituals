@@ -1,6 +1,6 @@
 # Nghi Lễ Việt
 
-Website hướng dẫn nghi lễ Việt Nam cá nhân hóa: tìm kiếm thông minh, lịch âm – dương, kế hoạch lễ vật theo ngân sách, danh bạ cửa hàng, trợ lý hỏi đáp có hàng chờ duyệt.
+Website hướng dẫn nghi lễ Việt Nam cá nhân hóa: hướng dẫn theo vùng miền, lịch âm – dương có nhắc ngày giỗ, kế hoạch lễ vật theo ngân sách và Marketplace đặt lễ vật từ nhà cung cấp đối tác.
 
 > **Bản tạm (prototype).** Dữ liệu văn hóa, văn khấn, giá và cửa hàng là **dữ liệu mẫu**, cần biên tập viên thay bằng nội dung có nguồn trước khi ra mắt.
 
@@ -30,40 +30,47 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
    -- nếu đã đăng nhập rồi thì đổi trực tiếp
    update public.profiles set role = 'admin' where email = 'email-cua-ban@gmail.com';
    ```
-   Người bán không cần gán: đăng ký gian hàng ở `/ban-hang/dang-ky`, admin duyệt ở `/admin/nha-cung-cap` thì tài khoản tự lên vai trò người bán.
-5. Toàn bộ migration `001` → `009` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
+   Nhà cung cấp **không tự đăng ký**: họ gửi thông tin ở `/hop-tac`, admin tạo nhà cung cấp + tài khoản ở `/admin/hop-tac` hoặc `/admin/nha-cung-cap`.
+5. Toàn bộ migration `001` → `013` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
 
-**Kiểm tra bảo mật (Supabase Advisors):** chỉ còn cảnh báo về các hàm RPC *cố ý* mở cho khách (tìm kiến thức, bộ nhớ đệm trả lời AI, góp ý, báo lỗi nội dung, ghi lượt liên hệ, xem/cập nhật danh sách chia sẻ bằng mã) – mỗi hàm tự kiểm tra đầu vào. Các hàm trigger và hàm quản trị đã bị thu quyền gọi từ khách.
+**Kiểm tra bảo mật (Supabase Advisors):** còn cảnh báo về các hàm RPC chạy quyền cao (SECURITY DEFINER) – đây là có chủ đích: hàm cho khách (gửi yêu cầu hợp tác, báo lỗi nội dung, danh sách chia sẻ bằng mã) tự kiểm tra đầu vào; hàm quản trị (tạo tài khoản, đổi trạng thái đơn, thống kê) tự kiểm tra quyền admin bên trong; đặt hàng lấy giá từ CSDL, không tin giá gửi lên. Nên bật thêm *Leaked password protection* trong Authentication → Settings.
+
+## Marketplace và đơn hàng
+
+- **3 loại người dùng:** khách hàng, nhà cung cấp (đối tác), quản trị viên.
+- **Sản phẩm do admin đăng** ở `/admin/san-pham`, chọn nhà cung cấp cho từng sản phẩm (lưu `supplier_id` ẩn).
+- **Khách đặt hàng** (cần đăng nhập, thanh toán khi nhận hàng). Giỏ hàng có hàng của nhiều nhà cung cấp sẽ tự **tách thành nhiều đơn**.
+- **Email báo đơn** gửi tới email của nhà cung cấp (kèm hình sản phẩm, thông tin giao hàng) qua [Resend](https://resend.com). Đặt biến `RESEND_API_KEY`, `MAIL_FROM` (email đã xác minh tên miền trên Resend), tùy chọn `MAIL_ADMIN` (nhận bản sao) và `PUBLIC_URL`. Chưa đặt thì đơn vẫn lưu, chỉ không gửi email – admin bấm "Gửi email NCC" sau.
+- **Nhà cung cấp** đăng nhập bằng tài khoản admin cấp → `/ban-hang` xem đơn của mình.
+- **Admin** đổi trạng thái ở `/admin/don-hang`: Đơn mới → Đã xác nhận → Đang giao → Đã hoàn thành (hoặc Đã hủy). Khách và nhà cung cấp thấy lịch sử đơn.
+
+## Logo, hình ảnh, tên thương hiệu
+
+- **Logo:** thay file `public/img/logo.svg` (giữ tên file; muốn dùng PNG thì đặt `logo.png` và sửa `LOGO` trong `views/ui.js`).
+- **Ảnh:** thay file cùng tên trong `public/img/` (xem `public/img/README.md`). Ảnh sản phẩm mới: điền đường dẫn trong form sản phẩm của admin.
+- **Tên thương hiệu:** biến môi trường `BRAND_NAME` (mặc định "Nghi Lễ Việt").
 
 ## Deploy lên Render
 
 1. Đẩy thư mục này lên GitHub.
 2. Render → New → Blueprint → chọn repo (dùng `render.yaml`), hoặc New → Web Service: Runtime Node, Build `echo ok`, Start `node server.js`.
-3. Điền `SUPABASE_URL`, `SUPABASE_ANON_KEY` (và `GEMINI_API_KEY` nếu dùng).
+3. Điền `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PUBLIC_URL` (địa chỉ web) và `RESEND_API_KEY`, `MAIL_FROM` để gửi email đơn hàng.
 4. Gói Free của Render "ngủ" sau 15 phút không có truy cập, lần mở đầu chậm ~30–60 giây.
 
 ## Cấu trúc
 
 | Thư mục | Nội dung |
 | --- | --- |
-| `server.js` | Máy chủ HTTP thuần Node, định tuyến 36 trang + API |
+| `server.js` | Máy chủ HTTP thuần Node, định tuyến các trang + API |
 | `views/` | Trang render phía máy chủ (`public.js`) và khung trang có dữ liệu riêng (`app.js`) |
 | `public/js/` | `lunar.js` (âm lịch Hồ Ngọc Đức), `app.js` (lõi: dữ liệu, đăng nhập, hộp thoại), `pages.js` (từng trang) |
-| `lib/` | `budget.js` (phân bổ ngân sách), `intent.js` (đọc câu mô tả), `ai.js` (trợ lý 4 tầng), `content.js`, `db.js` |
-| `data/seed.js` | Nguồn dữ liệu mẫu duy nhất (demo + sinh SQL) |
+| `lib/` | `budget.js` (phân bổ ngân sách), `market.js` (sản phẩm, lọc, gợi ý), `mail.js` (email đơn hàng), `content.js`, `db.js` |
+| `data/seed.js`, `data/catalog.js` | Dữ liệu mẫu (nghi lễ, nhà cung cấp, sản phẩm) |
 | `supabase/migrations/` | Schema, RLS, hàm RPC, dữ liệu mẫu |
-
-## Trợ lý AI – 4 tầng, mặc định miễn phí
-
-0. Đọc câu bằng quy tắc, chặn câu ngoài phạm vi (xem bói, tử vi…).
-1. Câu hỏi khớp nghi lễ + chủ đề (lễ vật, ngày, ý nghĩa…) → trả lời từ dữ liệu đã duyệt, 0 AI.
-2. Câu tương tự đã có → dùng lại câu trả lời đã lưu (so khớp trigram), 0 AI.
-3. Còn lại → tìm trong kho kiến thức và ghép câu trả lời có trích nguồn; lưu vào `ai_answers` trạng thái **chờ duyệt**. Có `GEMINI_API_KEY` thì nhờ Gemini viết lại (vẫn chỉ dựa trên đoạn trích).
-
-Biên tập viên duyệt ở `/admin/ai`; khi sửa nội dung nghi lễ, bấm "Cập nhật kho kiến thức" để câu trả lời cũ tự chuyển sang "cần duyệt lại".
 
 ## Việc còn lại trước khi ra mắt
 
 - Thay toàn bộ dữ liệu mẫu bằng nội dung có nguồn, đã kiểm duyệt.
 - Gửi nhắc nhở tự động (email / web push): bảng `reminders` đã có, cần thêm cron + dịch vụ gửi.
-- Ảnh minh họa thật, kiểm tra độ tương phản WCAG, rà soát chính sách pháp lý.
+- Đổi mật khẩu / xóa 3 tài khoản thử nghiệm (admin123, banhang123, user1).
+- Logo, ảnh minh họa thật, kiểm tra độ tương phản WCAG, rà soát chính sách pháp lý.

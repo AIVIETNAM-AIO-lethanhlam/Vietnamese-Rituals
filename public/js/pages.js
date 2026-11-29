@@ -11,17 +11,6 @@
 
   const Pages = {};
 
-  // ================= Trang chủ: thêm ngày giỗ của gia đình vào "Dịp lễ sắp tới" =================
-  Pages.home = async () => {
-    if (!Auth.user) return;
-    const evs = await API.select('events', { eq: { user_id: Auth.user.id } }).catch(() => []);
-    const mine = evs.map((e) => ({ e, n: nextOfEvent(e) })).filter((x) => x.n).sort((a, b) => a.n.date - b.n.date)[0];
-    const box = $('[data-upcoming]');
-    if (mine && box) {
-      const left = daysBetween(today(), mine.n.date);
-      box.firstElementChild.outerHTML = `<div style="background:var(--paper-2)"><span class="muted small">Gia đình bạn</span><h3 style="margin:0">${esc(mine.e.title)}</h3><span class="when">${dateVN(mine.n.date).slice(0, 5)}</span><span class="small muted">${lunarText(mine.n.date)}</span><span class="left">${left === 0 ? 'Hôm nay' : `Còn ${left} ngày`}</span><a class="btn small quiet" href="/so-tay">Mở sổ tay</a></div>`;
-    }
-  };
 
   // ================= 2. Kết quả tìm kiếm =================
   Pages.search = async () => {
@@ -80,60 +69,10 @@
   Pages.help = async () => {
     $('[data-contact]').addEventListener('submit', async (e) => {
       e.preventDefault();
-      await post('/api/report', { type: 'contact', id: $('#ct-email').value || 'an-danh', reason: $('#ct-topic').value, detail: $('#ct-msg').value });
+      await post('/api/report', { type: 'contact', id: (Auth.user && Auth.user.email) || 'an-danh', reason: $('#ct-topic').value, detail: $('#ct-msg').value });
       e.target.reset();
       toast('Đã gửi góp ý. Cảm ơn bạn!');
     });
-  };
-
-  // ================= 12. Chi tiết lễ vật: thêm vào kế hoạch =================
-  Pages.item = async () => {
-    const b = $('[data-add-item]');
-    b.addEventListener('click', async () => {
-      if (!Auth.user) return (location.href = '/dang-nhap?next=' + encodeURIComponent(location.pathname));
-      const plans = await API.select('plans', { eq: { user_id: Auth.user.id, status: 'active' }, order: '-created_at' });
-      if (!plans.length) return toast('Bạn chưa có kế hoạch nào đang chuẩn bị.');
-      const { value, form } = await dialog('Thêm vào kế hoạch', `<div class="field"><label for="pl">Kế hoạch</label><select id="pl" name="plan">${plans.map((p) => `<option value="${p.id}">${esc(p.title)}${p.event_date ? ` (${dateVN(p.event_date)})` : ''}</option>`).join('')}</select></div><div class="field"><label for="qt">Số lượng</label><input id="qt" name="qty" type="number" min="1" value="1"></div>`, [{ label: 'Hủy', value: null }, { label: 'Thêm món', value: 'ok', primary: true }]);
-      if (!value) return;
-      const f = formData(form);
-      await API.insert('plan_items', { plan_id: f.plan, item_id: Number(b.dataset.addItem), name: b.dataset.name, group_name: b.dataset.group, unit: b.dataset.unit, qty: Number(f.qty), unit_price: Number(b.dataset.price) || null, necessity: 'nen-co', status: 'can-mua', sort: 999 });
-      toast('Đã thêm vào kế hoạch');
-    });
-  };
-
-  // ================= 9. Trợ lý AI =================
-  Pages.ask = async () => {
-    const el = app();
-    const SUGGEST = ['Cúng ông Táo ngày nào?', 'Mâm ngũ quả miền Nam gồm những gì?', 'Người mất tháng nhuận thì giỗ tháng nào?', 'Lễ nhập trạch cần chuẩn bị gì?', 'Vì sao miền Nam kiêng chuối trên mâm ngũ quả?', 'Thả cá chép ở đâu sau lễ ông Táo?'];
-    el.innerHTML = `<div class="split right"><div><div class="chat" id="chat" aria-live="polite"><div class="empty" id="chat-empty"><h3>Bạn muốn tìm hiểu điều gì?</h3><div class="examples" style="justify-content:center">${SUGGEST.map((s) => `<button type="button" data-s>${esc(s)}</button>`).join('')}</div></div></div>
-      <form class="chat-input" id="chat-form"><label for="chat-q" class="sr-only">Câu hỏi</label><input id="chat-q" type="text" maxlength="500" placeholder="Hỏi về phong tục, lễ vật, cách cúng…" autocomplete="off" required><button class="btn" type="submit">Gửi</button></form><p class="small muted" id="chat-left"></p></div>
-      <aside class="sticky"><div class="panel"><h3>Nguồn đang trích</h3><div id="chat-sources" class="small muted">Câu trả lời sẽ ghi nguồn ở đây.</div></div><div class="panel tint" style="margin-top:12px"><h3>Cần danh sách lễ vật và ngân sách?</h3><p class="small">Dùng công cụ lập kế hoạch để có checklist cụ thể.</p><a class="btn small" href="/tim-kiem">Lên kế hoạch</a></div></aside></div>`;
-    const chat = $('#chat');
-    const ritual = qs('loai');
-    const STATUS = { verified: ['', ''], pending: ['pending', 'Tham khảo – chưa được biên tập viên duyệt'], 'no-source': ['bad', 'Chưa có nguồn'], refused: ['bad', 'Ngoài phạm vi'] };
-    const renderBlocks = (blocks) => (blocks || []).map((b) => (b.type === 'list' ? `<ul>${b.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : b.type === 'link' ? `<p><a class="btn small quiet" href="${esc(b.url)}">${esc(b.text)}</a></p>` : `<p>${esc(b.text).replace(/\[(\d+)\]/g, '<sup>[$1]</sup>')}</p>`)).join('');
-    async function ask(q) {
-      $('#chat-empty')?.remove();
-      chat.insertAdjacentHTML('beforeend', `<div class="msg user">${esc(q)}</div><div class="msg bot" id="pending"><div class="skeleton" style="width:220px"></div></div>`);
-      try {
-        const r = await post('/api/ask', { question: q, ritual, loggedIn: !!Auth.user });
-        const [cls, label] = STATUS[r.status] || ['', ''];
-        $('#pending').outerHTML = `<div class="msg bot">${renderBlocks(r.answer.blocks)}${r.sources?.length ? `<p class="small">Nguồn: ${r.sources.map((s, i) => `[${i + 1}] <a href="${esc(s.url)}">${esc(s.title)}</a>`).join('; ')}</p>` : ''}<div class="msg-meta">${label ? `<span class="tag ${cls}">${label}</span>` : ''}${r.answer_id ? `<button class="linkish" data-fb="1" data-id="${r.answer_id}">Hữu ích</button><button class="linkish" data-fb="0" data-id="${r.answer_id}">Chưa đúng</button>` : ''}</div></div>`;
-        $('#chat-sources').innerHTML = r.sources?.length ? r.sources.map((s, i) => `<p>[${i + 1}] <a href="${esc(s.url)}">${esc(s.title)}</a></p>`).join('') : 'Không có nguồn cho câu trả lời này.';
-        if (r.left !== undefined && !Auth.user) $('#chat-left').textContent = `Còn ${r.left} lượt hỏi hôm nay. Đăng nhập để hỏi không giới hạn.`;
-      } catch (e) {
-        $('#pending').outerHTML = `<div class="msg bot"><p>${esc(e.message)}</p></div>`;
-      }
-      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-    }
-    $('#chat-form').addEventListener('submit', (e) => { e.preventDefault(); const q = $('#chat-q').value.trim(); if (q) { $('#chat-q').value = ''; ask(q); } });
-    el.addEventListener('click', async (e) => {
-      const s = e.target.closest('[data-s]');
-      if (s) ask(s.textContent);
-      const fb = e.target.closest('[data-fb]');
-      if (fb) { await post('/api/feedback', { id: fb.dataset.id, helpful: fb.dataset.fb === '1' }); fb.parentElement.querySelectorAll('[data-fb]').forEach((x) => x.remove()); toast('Cảm ơn bạn đã góp ý'); }
-    });
-    if (qs('q')) ask(qs('q'));
   };
 
   // ================= 10. Lịch nghi lễ =================
@@ -271,7 +210,7 @@
         <p>${d.plan.event_date ? `${dateVN(d.plan.event_date)} (${lunarText(new Date(d.plan.event_date + 'T00:00:00'))})${left >= 0 ? `, còn ${left} ngày` : ''}` : 'Chưa chọn ngày'}${d.plan.deceased_name ? `. Tưởng nhớ ${esc(d.plan.deceased_name)}` : ''}</p>
         <div class="progress" aria-label="Tiến độ"><span style="width:${items.length ? (done / items.length) * 100 : 0}%"></span></div><p class="small muted">Đã xong ${done}/${items.length} món${d.show_budget && d.plan.budget ? `. Ngân sách ${vnd(d.plan.budget)}` : ''}</p>
         ${Object.entries(groups).map(([g, its]) => `<div class="group-title">${esc(g)}</div>${its.map((i) => `<div class="item-row${i.status !== 'can-mua' ? ' done' : ''}"><button class="tick" data-status="${i.status}" data-id="${i.id}" ${d.can_check ? '' : 'disabled'} aria-label="${esc(i.name)}: ${STATUS_LABEL[i.status]}">${TICK[i.status]}</button><div><div class="name">${esc(i.name)}</div><div class="sub">${i.qty} ${esc(i.unit || '')}${i.assignee ? `, ${esc(i.assignee)} phụ trách` : ''}${i.checked_by ? `, ${esc(i.checked_by)} đã cập nhật` : ''}</div></div><span class="small muted">${STATUS_LABEL[i.status]}</span></div>`).join('')}`).join('')}
-        <div class="panel tint" style="margin-top:28px"><h3>Nhà bạn cũng có ngày giỗ cần nhớ?</h3><p class="small">Tạo sổ tay để lưu ngày giỗ theo âm lịch và nhận lời nhắc mỗi năm.</p><a class="btn small" href="/so-tay">Tạo sổ tay cho nhà bạn</a></div></div>`;
+        <div class="panel tint" style="margin-top:28px"><h3>Nhà bạn cũng có ngày giỗ cần nhớ?</h3><p class="small">Đăng nhập để lưu ngày giỗ theo âm lịch và nhận lời nhắc mỗi năm.</p><a class="btn small" href="/cua-toi">Lưu ngày giỗ của nhà bạn</a></div></div>`;
     };
     render();
     el.addEventListener('click', async (e) => {
@@ -291,102 +230,77 @@
   // ================= 16. Đăng nhập =================
   Pages.login = async () => {
     const el = app();
-    const next = qs('next') || '/so-tay';
+    const next = qs('next') || '/cua-toi';
+    const after = () => (localStorage.getItem('pendingPlan') ? '/ke-hoach/moi' : next);
     if (Auth.user) {
       if (next === '/ke-hoach/moi' || localStorage.getItem('pendingPlan')) return (location.href = '/ke-hoach/moi');
       location.href = next;
       return;
     }
-    el.innerHTML = `<div class="split right" style="padding:40px 0"><div class="narrow">
-      <h1>Đăng nhập hoặc tạo tài khoản</h1><p class="muted">Đăng nhập bằng mật khẩu, hoặc nhận đường dẫn đăng nhập qua email (không cần mật khẩu).</p>
-      ${window.App.CFG.demo ? '<div class="panel"><p>Bản chạy thử dùng tài khoản demo có sẵn dữ liệu mẫu.</p><button class="btn" data-demo-in>Vào bằng tài khoản demo</button></div>' : `
-      <div class="panel">
-      <form data-password><div class="field"><label for="pw-em">Email</label><input id="pw-em" type="email" required autocomplete="username" placeholder="ban@email.com"></div><div class="field"><label for="pw">Mật khẩu</label><input id="pw" type="password" required autocomplete="current-password" minlength="6"></div><button class="btn" style="width:100%" type="submit">Đăng nhập</button><p class="form-error small" role="alert" hidden></p></form>
-      <p class="small muted" style="text-align:center;margin:14px 0">hoặc</p>
-      <button class="btn quiet" style="width:100%" data-google>Tiếp tục với Google</button>
-      <p class="small muted" style="text-align:center;margin:14px 0">hoặc nhận link đăng nhập qua email</p>
-      <form data-email><div class="field"><label for="em">Email</label><input id="em" type="email" required autocomplete="email" placeholder="ban@email.com"></div><button class="btn quiet" style="width:100%" type="submit">Gửi link đăng nhập</button></form>
-      <p class="hint">Khi đăng nhập, bạn đồng ý với <a href="/chinh-sach/dieu-khoan">điều khoản</a> và <a href="/chinh-sach/quyen-rieng-tu">chính sách quyền riêng tư</a>.</p></div>`}
-    </div><aside class="panel tint"><h3>Có tài khoản, bạn sẽ</h3><ul><li>Được nhắc ngày giỗ theo âm lịch mỗi năm</li><li>Lưu nếp nhà để lần sau gợi ý đúng ý</li><li>Chia sẻ checklist cho anh chị em qua Zalo</li></ul></aside></div>`;
-    $('[data-demo-in]')?.addEventListener('click', () => { localStorage.removeItem('demoOut'); location.href = localStorage.getItem('pendingPlan') ? '/ke-hoach/moi' : next; });
-    $('[data-google]')?.addEventListener('click', () => Auth.signInGoogle(localStorage.getItem('pendingPlan') ? '/ke-hoach/moi' : next).catch((e) => toast(e.message)));
-    $('[data-password]')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const err = $('[data-password] .form-error'), btn = $('[data-password] button');
-      err.hidden = true; btn.disabled = true;
-      try {
-        await Auth.signInPassword($('#pw-em').value.trim(), $('#pw').value);
-        location.href = localStorage.getItem('pendingPlan') ? '/ke-hoach/moi' : next;
-      } catch (er) { err.textContent = er.message; err.hidden = false; btn.disabled = false; }
-    });
-    $('[data-email]')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      try { await Auth.signInEmail($('#em').value, localStorage.getItem('pendingPlan') ? '/ke-hoach/moi' : next); el.innerHTML = `<div class="empty" style="margin:40px 0"><h3>Kiểm tra hộp thư của bạn</h3><p>Chúng tôi đã gửi link đăng nhập tới <strong>${esc($('#em')?.value || '')}</strong>. Mở link trên chính thiết bị này.</p></div>`; } catch (err) { toast(err.message); }
-    });
-  };
-
-  // ================= 17. Sổ tay – tổng quan =================
-  Pages.notebook = async () => {
-    const el = app();
-    if (!Auth.user) return loginPrompt(el, 'Sổ tay lưu ngày giỗ, kế hoạch và nếp nhà của riêng gia đình bạn.');
-    const [events, plans, fam] = await Promise.all([API.select('events', { eq: { user_id: Auth.user.id } }), API.select('plans', { eq: { user_id: Auth.user.id }, order: 'event_date' }), API.one('family_profiles', { eq: { user_id: Auth.user.id } })]);
-    const now = new Date();
-    const l = Lunar.solarToLunar(now.getDate(), now.getMonth() + 1, now.getFullYear());
-    const up = events.map((e) => ({ e, n: nextOfEvent(e) })).filter((x) => x.n && daysBetween(today(), x.n.date) <= 60).sort((a, b) => a.n.date - b.n.date);
-    const active = plans.filter((p) => p.status === 'active');
-    let first = '';
-    if (up[0]) {
-      const p = active.find((x) => x.event_id === up[0].e.id || (x.event_date && x.event_date === isoDate(up[0].n.date)));
-      let prog = '';
-      if (p) { const its = await API.select('plan_items', { eq: { plan_id: p.id } }); const done = its.filter((i) => i.status !== 'can-mua').length; prog = `, đã chuẩn bị ${done}/${its.length} món`; }
-      const left = daysBetween(today(), up[0].n.date);
-      first = `<div class="panel tint" style="padding:24px"><span class="small muted">Việc gần nhất</span><h2 style="margin:4px 0">${esc(up[0].e.title)}</h2><p>${up[0].e.date_type === 'lunar' ? `${up[0].e.day}/${up[0].e.month} âm` : ''} (${dateVN(up[0].n.date)}), ${left === 0 ? 'hôm nay' : `còn ${left} ngày`}${prog}</p>${p ? `<a class="btn" href="/ke-hoach/${p.id}">Tiếp tục chuẩn bị</a>` : `<a class="btn" href="/tim-kiem?loai=cung-gio${fam?.home_region ? `&vung=${fam.home_region}` : ''}${fam?.default_diet ? `&an=${fam.default_diet}` : ''}">Lập kế hoạch</a>`}</div>`;
+    let mode = location.pathname === '/dang-ky' ? 'signup' : 'login';
+    const terms = '<p class="hint auth-terms">Khi tiếp tục, bạn đồng ý với <a href="/chinh-sach/dieu-khoan">điều khoản</a> và <a href="/chinh-sach/quyen-rieng-tu">chính sách quyền riêng tư</a>.</p>';
+    const loginForm = `<form data-login novalidate>
+        <div class="field"><label for="li-em">Email</label><input id="li-em" name="email" type="email" required autocomplete="username" placeholder="ban@email.com"></div>
+        <div class="field"><label for="li-pw">Mật khẩu</label><input id="li-pw" name="password" type="password" required autocomplete="current-password" minlength="6"></div>
+        <p class="form-error small" role="alert" hidden></p>
+        <button class="btn auth-submit" type="submit">Đăng nhập</button>
+      </form>`;
+    const signupForm = `<form data-signup novalidate>
+        <div class="field"><label for="su-name">Họ và tên</label><input id="su-name" name="full_name" required autocomplete="name" placeholder="Nguyễn Văn A"></div>
+        <div class="field"><label for="su-em">Email</label><input id="su-em" name="email" type="email" required autocomplete="email" placeholder="ban@email.com"></div>
+        <div class="field"><label for="su-ph">Số điện thoại</label><input id="su-ph" name="phone" type="tel" required autocomplete="tel" inputmode="tel" placeholder="0901 234 567"></div>
+        <div class="field"><label for="su-pw">Mật khẩu</label><input id="su-pw" name="password" type="password" required autocomplete="new-password" minlength="6"><p class="hint">Ít nhất 6 ký tự.</p></div>
+        <div class="field"><label for="su-pw2">Xác nhận mật khẩu</label><input id="su-pw2" name="password2" type="password" required autocomplete="new-password"></div>
+        <p class="form-error small" role="alert" hidden></p>
+        <button class="btn auth-submit" type="submit">Tạo tài khoản</button>
+      </form>`;
+    function render() {
+      document.title = (mode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập') + ' – Nghi Lễ Việt';
+      el.innerHTML = `<div class="auth-wrap"><div class="auth-card">
+        <h1>${mode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập'}</h1>
+        <div class="auth-tabs" role="tablist"><button type="button" role="tab" aria-selected="${mode === 'login'}" data-mode="login">Đăng nhập</button><button type="button" role="tab" aria-selected="${mode === 'signup'}" data-mode="signup">Tạo tài khoản</button></div>
+        ${window.App.CFG.demo ? '<div class="note">Bản chạy thử dùng tài khoản demo có sẵn dữ liệu mẫu.</div><button class="btn auth-submit" data-demo-in>Vào bằng tài khoản demo</button>' : `
+        ${mode === 'signup' ? signupForm : loginForm}
+        <div class="auth-or"><span>hoặc</span></div>
+        <button class="btn quiet auth-submit" type="button" data-google>Tiếp tục với Google</button>
+        ${terms}`}
+        <p class="auth-switch small">${mode === 'signup' ? 'Đã có tài khoản? <button type="button" class="linkish" data-mode="login">Đăng nhập</button>' : 'Chưa có tài khoản? <button type="button" class="linkish" data-mode="signup">Tạo tài khoản</button>'}</p>
+      </div></div>`;
+      $(mode === 'signup' ? '#su-name' : '#li-em')?.focus();
     }
-    const isNew = !events.length && !plans.length;
-    el.innerHTML = `<h1>Chào ${esc(Auth.user.display_name || 'bạn')}</h1><p class="muted">Hôm nay ${WEEKDAY[now.getDay()]}, ${dateVN(now)}, nhằm ngày ${l.day} tháng ${LUNAR_MONTH[l.month - 1]} năm ${Lunar.yearName(l.year)}.</p>
-      ${isNew ? `<div class="empty" style="text-align:left"><h3>Bắt đầu sổ tay trong 3 bước</h3><ol class="steps" style="margin-top:16px"><li><a href="#" data-add>Thêm ngày giỗ đầu tiên</a> theo âm lịch</li><li><a href="/so-tay/nep-nha">Ghi vùng gốc và nếp nhà</a> để gợi ý đúng ý gia đình</li><li><a href="/tim-kiem">Thử lập một kế hoạch</a> có checklist và ngân sách</li></ol></div>` : first}
-      <div class="grid g2" style="margin-top:20px">
-        <div class="panel"><h3>Sắp tới trong 60 ngày</h3>${up.length ? up.map((x) => `<div class="event-row"><div class="date"><strong>${x.n.date.getDate()}</strong><span>th ${x.n.date.getMonth() + 1}</span></div><div class="body"><strong>${esc(x.e.title)}</strong><div class="small muted">${lunarText(x.n.date)}, còn ${daysBetween(today(), x.n.date)} ngày</div></div></div>`).join('') : '<p class="muted small">Chưa có sự kiện nào trong 60 ngày tới.</p>'}<a class="small" href="/lich">Mở lịch gia đình</a></div>
-        <div class="panel"><h3>Kế hoạch đang làm</h3>${active.slice(0, 3).map((p) => `<div class="event-row"><div class="body"><a href="/ke-hoach/${p.id}"><strong>${esc(p.title)}</strong></a><div class="small muted">${p.event_date ? dateVN(p.event_date) : 'Chưa chọn ngày'}</div></div></div>`).join('') || '<p class="muted small">Chưa có kế hoạch nào.</p>'}<a class="small" href="/so-tay/ke-hoach">Xem tất cả</a></div>
-      </div>
-      <h3 style="margin-top:28px">Lối tắt</h3><div class="row"><button class="btn quiet" data-add>Thêm ngày giỗ</button><a class="btn quiet" href="/tim-kiem">Tạo kế hoạch</a><a class="btn quiet" href="/so-tay/nep-nha">Ghi nếp nhà</a></div>`;
-    $$('[data-add]', el).forEach((b) => b.addEventListener('click', async (e) => { e.preventDefault(); const ev = await eventDialog({ date_type: 'lunar', recurrence: 'yearly', day: 1, month: 1, title: 'Giỗ ', remind_tien_thuong: fam?.tien_thuong }); if (ev) location.reload(); }));
+    const fail = (form, msg) => { const e = $('.form-error', form); e.textContent = msg; e.hidden = false; $('button[type=submit]', form).disabled = false; };
+    el.addEventListener('click', (e) => {
+      const m = e.target.closest('[data-mode]');
+      if (m && m.dataset.mode !== mode) { mode = m.dataset.mode; history.replaceState(null, '', (mode === 'signup' ? '/dang-ky' : '/dang-nhap') + location.search); render(); }
+      if (e.target.closest('[data-demo-in]')) { localStorage.removeItem('demoOut'); location.href = after(); }
+      if (e.target.closest('[data-google]')) Auth.signInGoogle(after()).catch((er) => toast(er.message));
+    });
+    el.addEventListener('submit', async (e) => {
+      const form = e.target;
+      e.preventDefault();
+      $('.form-error', form).hidden = true;
+      $('button[type=submit]', form).disabled = true;
+      const f = formData(form);
+      if (form.matches('[data-login]')) {
+        if (!f.email || !f.password) return fail(form, 'Vui lòng nhập email và mật khẩu.');
+        try { await Auth.signInPassword(f.email.trim(), f.password); location.href = after(); } catch (er) { fail(form, er.message); }
+        return;
+      }
+      const phone = (f.phone || '').replace(/[^0-9+]/g, '');
+      if (!f.full_name?.trim()) return fail(form, 'Vui lòng nhập họ và tên.');
+      if (!/^\S+@\S+\.\S+$/.test(f.email || '')) return fail(form, 'Email chưa đúng định dạng.');
+      if (!/^\+?[0-9]{9,14}$/.test(phone)) return fail(form, 'Số điện thoại chưa đúng (9–14 chữ số).');
+      if ((f.password || '').length < 6) return fail(form, 'Mật khẩu cần ít nhất 6 ký tự.');
+      if (f.password !== f.password2) return fail(form, 'Mật khẩu xác nhận không khớp.');
+      try {
+        const r = await Auth.signUp({ email: f.email.trim(), password: f.password, full_name: f.full_name.trim(), phone }, after());
+        if (r.session) { location.href = after(); return; }
+        el.innerHTML = `<div class="auth-wrap"><div class="auth-card"><h1>Kiểm tra hộp thư</h1><p>Chúng tôi đã gửi email xác nhận tới <strong>${esc(f.email)}</strong>. Bấm vào đường dẫn trong thư để kích hoạt tài khoản, sau đó đăng nhập bằng mật khẩu vừa tạo.</p><p class="small muted">Không thấy thư? Xem cả mục Spam hoặc thử lại sau vài phút.</p><a class="btn auth-submit" href="/dang-nhap">Về trang đăng nhập</a></div></div>`;
+      } catch (er) { fail(form, er.message); }
+    });
+    render();
   };
 
-  // ================= 18. Kế hoạch – danh sách =================
-  Pages.plans = async () => {
-    const el = app();
-    if (!Auth.user) return loginPrompt(el, 'Kế hoạch giúp bạn theo dõi lễ vật cần mua và ngân sách cho từng dịp.');
-    let tab = qs('tab') || 'active';
-    const plans = await API.select('plans', { eq: { user_id: Auth.user.id }, order: '-created_at' });
-    const items = plans.length ? await API.select('plan_items', { in: { plan_id: plans.map((p) => p.id) } }) : [];
-    const render = () => {
-      const list = plans.filter((p) => p.status === tab);
-      el.innerHTML = `<div class="section-head"><h1 style="margin:0">Kế hoạch của tôi</h1><button class="btn" data-new>+ Kế hoạch mới</button></div>
-        <div class="tabs" role="tablist">${[['active', 'Đang chuẩn bị'], ['done', 'Đã xong'], ['template', 'Mẫu đã lưu']].map(([k, t]) => `<button role="tab" class="${tab === k ? 'on' : ''}" data-tab="${k}">${t} (${plans.filter((p) => p.status === k).length})</button>`).join('')}</div>
-        ${list.length ? `<div class="grid g2">${list.map((p) => { const its = items.filter((i) => i.plan_id === p.id); const done = its.filter((i) => i.status !== 'can-mua').length; const est = its.filter((i) => i.status !== 'da-co').reduce((s, i) => s + (i.price_actual ?? i.unit_price ?? 0) * (i.price_actual ? 1 : i.qty), 0); return `<article class="card"><div style="display:flex;justify-content:space-between;gap:8px"><h3><a href="/ke-hoach/${p.id}">${esc(p.title)}</a></h3><button class="linkish small" data-menu="${p.id}">Tùy chọn</button></div><p class="small">${p.event_date ? `${dateVN(p.event_date)} (${lunarText(new Date(p.event_date + 'T00:00:00'))})` : 'Chưa chọn ngày'}</p><div class="progress"><span style="width:${its.length ? (done / its.length) * 100 : 0}%"></span></div><div class="foot"><span>Xong ${done}/${its.length} món</span><span>Dự kiến ${vnd(est)}${p.budget ? ` / ${vnd(p.budget)}` : ''}</span></div></article>`; }).join('')}</div>` : `<div class="empty"><h3>${tab === 'active' ? 'Chưa có kế hoạch đang chuẩn bị' : tab === 'done' ? 'Chưa có kế hoạch đã xong' : 'Chưa lưu mẫu nào'}</h3><p>${tab === 'template' ? 'Lưu một kế hoạch làm mẫu để dùng lại cho năm sau.' : 'Tạo kế hoạch từ một dịp lễ để có checklist và ngân sách.'}</p><a class="btn" href="/tim-kiem">Tạo kế hoạch</a></div>`}`;
-    };
-    render();
-    el.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-tab]');
-      if (t) { tab = t.dataset.tab; return render(); }
-      if (e.target.closest('[data-new]')) {
-        const tpls = plans.filter((p) => p.status === 'template');
-        const { value, form } = await dialog('Kế hoạch mới', `<div class="field"><label class="check"><input type="radio" name="from" value="search" checked> Mô tả hoặc chọn dịp lễ</label><label class="check"><input type="radio" name="from" value="tpl"${tpls.length ? '' : ' disabled'}> Từ mẫu đã lưu${tpls.length ? '' : ' (chưa có)'}</label></div>${tpls.length ? `<div class="field"><label for="tp">Mẫu</label><select id="tp" name="tpl">${tpls.map((p) => `<option value="${p.id}">${esc(p.title)}</option>`).join('')}</select></div>` : ''}`, [{ label: 'Hủy', value: null }, { label: 'Tiếp tục', value: 'ok', primary: true }]);
-        if (!value) return;
-        const f = formData(form);
-        if (f.from === 'tpl') { const id = await duplicatePlan(f.tpl, 'active'); location.href = '/ke-hoach/' + id; } else location.href = '/tim-kiem';
-      }
-      const m = e.target.closest('[data-menu]');
-      if (m) {
-        const p = plans.find((x) => x.id === m.dataset.menu);
-        const { value } = await dialog(p.title, '<p>Bạn muốn làm gì với kế hoạch này?</p>', [{ label: 'Nhân bản cho năm sau', value: 'dup' }, { label: 'Lưu làm mẫu', value: 'tpl' }, { label: 'Xóa', value: 'del', danger: true }, { label: 'Đóng', value: null }]);
-        if (value === 'dup') { const id = await duplicatePlan(p.id, 'active', true); location.href = '/ke-hoach/' + id; }
-        if (value === 'tpl') { await duplicatePlan(p.id, 'template'); toast('Đã lưu làm mẫu'); location.href = '?tab=template'; }
-        if (value === 'del') { const c = await dialog('Xóa kế hoạch?', `<p>Kế hoạch “${esc(p.title)}” và toàn bộ checklist sẽ bị xóa, không thể khôi phục.</p>`, [{ label: 'Giữ lại', value: null }, { label: 'Xóa vĩnh viễn', value: 'y', danger: true }]); if (c.value) { await API.remove('plans', { eq: { id: p.id } }); toast('Đã xóa kế hoạch'); location.reload(); } }
-      }
-    });
-  };
   async function duplicatePlan(id, status, nextYear) {
     const p = await API.one('plans', { eq: { id } });
     const its = await API.select('plan_items', { eq: { plan_id: id }, order: 'sort' });
@@ -401,183 +315,6 @@
     if (its.length) await API.insert('plan_items', its.map((i) => ({ plan_id: np.id, item_id: i.item_id, name: i.name, group_name: i.group_name, qty: i.qty, unit: i.unit, unit_price: i.price_actual ? Math.round(i.price_actual / (i.qty || 1)) : i.unit_price, necessity: i.necessity, status: 'can-mua', assignee: i.assignee, note: i.note, sort: i.sort })));
     return np.id;
   }
-
-  // ================= 19. Kế hoạch – chi tiết (Planner) =================
-  Pages.plan = async () => {
-    const el = app();
-    let id = location.pathname.split('/').pop();
-    if (!Auth.user) return loginPrompt(el, 'Đăng nhập để xem và lưu kế hoạch của bạn.');
-    if (id === 'moi') {
-      const pending = JSON.parse(localStorage.getItem('pendingPlan') || 'null');
-      if (!pending) return (location.href = '/so-tay/ke-hoach');
-      const p = await createPlanFrom(pending);
-      localStorage.removeItem('pendingPlan');
-      history.replaceState(null, '', '/ke-hoach/' + p.id);
-      id = p.id;
-    }
-    let plan = await API.one('plans', { eq: { id } });
-    if (!plan) { el.innerHTML = '<div class="empty" style="margin:40px 0"><h3>Không tìm thấy kế hoạch</h3><p>Kế hoạch có thể đã bị xóa.</p><a class="btn" href="/so-tay/ke-hoach">Về danh sách kế hoạch</a></div>'; return; }
-    let items = await API.select('plan_items', { eq: { plan_id: id }, order: 'sort' });
-    const variant = plan.variant_id ? await API.one('ritual_variants', { eq: { id: plan.variant_id } }) : null;
-    const ritual = plan.ritual_id ? await API.one('rituals', { eq: { id: plan.ritual_id } }) : null;
-    const catalog = await API.select('offering_items', { order: 'name' });
-    const priceOf = (i) => (i.price_actual != null ? Number(i.price_actual) : (Number(i.unit_price) || 0) * Number(i.qty || 1));
-    const render = () => {
-      const date = plan.event_date ? new Date(plan.event_date + 'T00:00:00') : null;
-      const left = date ? daysBetween(today(), date) : null;
-      const done = items.filter((i) => i.status !== 'can-mua').length;
-      const est = items.filter((i) => i.status !== 'da-co').reduce((s, i) => s + priceOf(i), 0);
-      const missing = items.filter((i) => i.status === 'can-mua');
-      const over = plan.budget && est > plan.budget;
-      const groups = {};
-      items.forEach((i) => (groups[i.group_name || 'Khác'] = groups[i.group_name || 'Khác'] || []).push(i));
-      const after = date && left < 0 && plan.status === 'active';
-      el.innerHTML = `<div style="padding:28px 0">
-        <div class="crumbs"><a href="/so-tay/ke-hoach">Kế hoạch của tôi</a> / ${esc(plan.title)}</div>
-        ${after ? `<div class="panel tint" style="margin-bottom:16px"><h3>Lần này nhà mình có thay đổi gì không?</h3><p class="small">Ghi lại để năm sau kế hoạch đúng ý gia đình hơn.</p><textarea id="after-note" rows="2" placeholder="Ví dụ: năm nay thêm món canh khổ qua, bớt rượu"></textarea><div class="row" style="margin-top:10px"><button class="btn small" data-finish>Lưu vào nếp nhà và đánh dấu đã xong</button><button class="btn small quiet" data-finish-skip>Đánh dấu đã xong</button></div></div>` : ''}
-        <div class="section-head"><h1 contenteditable="true" spellcheck="false" data-title style="margin:0;outline:none" aria-label="Tên kế hoạch">${esc(plan.title)}</h1>
-          <div class="row"><button class="btn small quiet" data-share>Chia sẻ</button><button class="btn small quiet" onclick="window.print()">In</button><button class="btn small quiet" data-more>Tùy chọn</button></div></div>
-        <p>${date ? `<strong>${WEEKDAY[date.getDay()]}, ${dateVN(date)}</strong> (${lunarText(date)})${left >= 0 ? `, còn <strong>${left} ngày</strong>` : ''} <button class="linkish small" data-date>Đổi ngày</button>` : '<button class="btn small quiet" data-date>Chọn ngày</button>'}</p>
-        <div class="chips">${plan.region ? `<span class="chip">${REGION[plan.region]}</span>` : ''}${plan.people ? `<span class="chip">${plan.people} người</span>` : ''}${plan.diet ? `<span class="chip">${plan.diet === 'chay' ? 'Chay' : 'Mặn'}</span>` : ''}${plan.status !== 'active' ? `<span class="tag">${plan.status === 'done' ? 'Đã xong' : 'Mẫu'}</span>` : ''}</div>
-        <div class="grid g2" style="margin:20px 0">
-          <div class="panel"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="small muted">Dự kiến chi</span><button class="linkish small" data-budget>${plan.budget ? 'Sửa ngân sách' : 'Đặt ngân sách'}</button></div><div class="bignum" style="color:${over ? 'var(--bad)' : 'inherit'}">${vnd(est)}${plan.budget ? `<span class="small muted" style="font-family:var(--sans)"> / ${vnd(plan.budget)}</span>` : ''}</div>${plan.budget ? `<div class="progress" style="margin-top:8px"><span style="width:${Math.min(100, (est / plan.budget) * 100)}%;background:${over ? 'var(--bad)' : 'var(--copper)'}"></span></div>` : ''}${over ? `<p class="small" style="margin:8px 0 0">Vượt ${vnd(est - plan.budget)}. Bạn có thể bỏ món tùy chọn hoặc dùng món thay thế.</p>` : ''}</div>
-          <div class="panel"><span class="small muted">Tiến độ</span><div class="bignum">${done}/${items.length} món</div><div class="progress" style="margin-top:8px"><span style="width:${items.length ? (done / items.length) * 100 : 0}%"></span></div><p class="small" style="margin:8px 0 0">Chạm ô vuông để đổi: Cần mua → Đã mua → Đã có.</p></div>
-        </div>
-        ${missing.length ? `<p class="note">Còn thiếu ${missing.length} món. <a href="/nha-cung-cap?can=${[...new Set(missing.map((i) => i.item_id).filter(Boolean))].join(',')}">Tìm nơi bán</a></p>` : items.length ? '<p class="note">Đã chuẩn bị đủ tất cả các món.</p>' : ''}
-        ${Object.entries(groups).map(([g, its]) => `<div class="group-title"><span>${esc(g)}</span><span class="small muted">${vnd(its.filter((i) => i.status !== 'da-co').reduce((s, i) => s + priceOf(i), 0))}</span></div>${its.map((i) => `<div class="item-row${i.status !== 'can-mua' ? ' done' : ''}"><button class="tick" data-tick="${i.id}" data-status="${i.status}" aria-label="${esc(i.name)}: ${STATUS_LABEL[i.status]}">${TICK[i.status]}</button><div><div class="name">${esc(i.name)} ${i.necessity === 'tuy-chon' ? '<span class="need tuy-chon">Tùy chọn</span>' : ''}</div><div class="sub">${i.qty} ${esc(i.unit || '')}${i.assignee ? `, ${esc(i.assignee)} phụ trách` : ''}${i.checked_by ? `, ${esc(i.checked_by)} cập nhật` : ''}${i.note ? `, ${esc(i.note)}` : ''} <button class="linkish" data-edit-item="${i.id}">Sửa</button></div></div><div class="price">${vnd(priceOf(i))}<div class="sub">${i.price_actual != null ? 'giá thực tế' : 'tham khảo'}</div></div></div>`).join('')}`).join('')}
-        <form class="row" data-add-item style="margin-top:16px"><div class="field" style="flex:2 1 220px"><label for="ni">Thêm món</label><input id="ni" list="cat-list" placeholder="Gõ tên món hoặc chọn từ danh mục" required></div><div class="field" style="flex:0 1 100px"><label for="nq">Số lượng</label><input id="nq" type="number" min="1" value="1"></div><button class="btn quiet" type="submit">Thêm</button><datalist id="cat-list">${catalog.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist></form>
-        ${variant ? `<details class="fold" style="margin-top:24px"><summary>Trình tự nghi lễ</summary><ol class="steps">${(variant.steps || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>${ritual ? `<a href="/nghi-le/${ritual.slug}">Xem hướng dẫn đầy đủ và văn khấn</a>` : ''}</details>` : ''}
-        <div class="field" style="margin-top:20px"><label for="pn">Ghi chú chung</label><textarea id="pn" rows="3" data-notes placeholder="Ví dụ: cô Út mang xôi, anh Hai mua hoa">${esc(plan.notes || '')}</textarea></div>
-      </div>`;
-    };
-    render();
-    const reload = async () => { items = await API.select('plan_items', { eq: { plan_id: id }, order: 'sort' }); render(); };
-    el.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-tick]');
-      if (t) { const i = items.find((x) => x.id === t.dataset.tick); i.status = NEXT_STATUS[i.status]; render(); await API.update('plan_items', { eq: { id: i.id } }, { status: i.status, checked_by: null }); return; }
-      const ed = e.target.closest('[data-edit-item]');
-      if (ed) {
-        const i = items.find((x) => x.id === ed.dataset.editItem);
-        const { value, form } = await dialog('Sửa món', `<div class="field"><label for="in">Tên món</label><input id="in" name="name" required value="${esc(i.name)}"></div><div class="row"><div class="field"><label for="iq">Số lượng</label><input id="iq" name="qty" type="number" min="0" step="0.5" value="${i.qty}"></div><div class="field"><label for="ip">Giá thực tế (tổng)</label><input id="ip" name="price_actual" type="number" min="0" step="1000" value="${i.price_actual ?? ''}" placeholder="${priceOf(i)}"></div></div><div class="field"><label for="ia">Người phụ trách</label><input id="ia" name="assignee" value="${esc(i.assignee || '')}" placeholder="Ví dụ: Chị Ba"></div><div class="field"><label for="io">Ghi chú</label><input id="io" name="note" value="${esc(i.note || '')}"></div>${i.necessity === 'bat-buoc' ? '<p class="hint">Món này thường có trong nghi lễ; bạn vẫn có thể bỏ nếu nhà không dùng.</p>' : ''}`, [{ label: 'Xóa món', value: 'del', danger: true }, { label: 'Hủy', value: null }, { label: 'Lưu', value: 'ok', primary: true }]);
-        if (value === 'del') { await API.remove('plan_items', { eq: { id: i.id } }); toast('Đã xóa món'); return reload(); }
-        if (value === 'ok') { const f = formData(form); await API.update('plan_items', { eq: { id: i.id } }, { name: f.name, qty: Number(f.qty), price_actual: f.price_actual === '' ? null : Number(f.price_actual), assignee: f.assignee || null, note: f.note || null }); toast('Đã lưu'); return reload(); }
-        return;
-      }
-      if (e.target.closest('[data-budget]')) {
-        const { value, form } = await dialog('Ngân sách', `<div class="field"><label for="bg">Ngân sách (đồng)</label><input id="bg" name="b" type="number" min="0" step="10000" value="${plan.budget || ''}"></div>`, [{ label: 'Hủy', value: null }, { label: 'Lưu', value: 'ok', primary: true }]);
-        if (value) { plan.budget = Number(formData(form).b) || null; await API.update('plans', { eq: { id } }, { budget: plan.budget }); render(); }
-        return;
-      }
-      if (e.target.closest('[data-date]')) {
-        const { value, form } = await dialog('Ngày làm lễ', `<div class="field"><label for="dt">Ngày dương lịch</label><input id="dt" name="d" type="date" value="${plan.event_date || ''}"></div><p class="hint" data-lunar-hint></p>`, [{ label: 'Hủy', value: null }, { label: 'Lưu', value: 'ok', primary: true }]);
-        if (value) { plan.event_date = formData(form).d || null; await API.update('plans', { eq: { id } }, { event_date: plan.event_date }); render(); }
-        return;
-      }
-      if (e.target.closest('[data-share]')) {
-        let link = await API.one('share_links', { eq: { plan_id: id, revoked: false } });
-        const { value, form } = await dialog('Chia sẻ checklist', `${link ? `<div class="field"><label for="lk">Link chia sẻ</label><input id="lk" readonly value="${location.origin}/chia-se/${link.token}"></div>` : '<p>Tạo link để anh chị em xem và tích món đã mua, không cần tài khoản.</p>'}<label class="check"><input type="checkbox" name="can_check" ${!link || link.can_check ? 'checked' : ''}> Cho phép tích món đã mua</label><label class="check"><input type="checkbox" name="show_budget" ${link?.show_budget ? 'checked' : ''}> Hiện ngân sách</label><label class="check"><input type="checkbox" name="hide_names" ${!link || link.hide_names ? 'checked' : ''}> Ẩn tên người đã khuất</label>`, link ? [{ label: 'Thu hồi link', value: 'revoke', danger: true }, { label: 'Sao chép link', value: 'copy', primary: true }] : [{ label: 'Hủy', value: null }, { label: 'Tạo link', value: 'create', primary: true }]);
-        const f = formData(form);
-        if (value === 'create') { const token = Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, '0')).join(''); [link] = await API.insert('share_links', { plan_id: id, token, can_check: !!f.can_check, show_budget: !!f.show_budget, hide_names: !!f.hide_names }); await navigator.clipboard.writeText(`${location.origin}/chia-se/${link.token}`).catch(() => {}); toast('Đã tạo và sao chép link chia sẻ'); }
-        if (value === 'copy') { await API.update('share_links', { eq: { id: link.id } }, { can_check: !!f.can_check, show_budget: !!f.show_budget, hide_names: !!f.hide_names }); await navigator.clipboard.writeText(`${location.origin}/chia-se/${link.token}`).catch(() => {}); toast('Đã sao chép link'); }
-        if (value === 'revoke') { await API.update('share_links', { eq: { id: link.id } }, { revoked: true }); toast('Đã thu hồi link'); }
-        return;
-      }
-      if (e.target.closest('[data-more]')) {
-        const { value } = await dialog('Tùy chọn', '', [{ label: 'Nhân bản cho năm sau', value: 'dup' }, { label: 'Lưu làm mẫu', value: 'tpl' }, { label: plan.status === 'done' ? 'Mở lại' : 'Đánh dấu đã xong', value: 'done' }, { label: 'Xóa kế hoạch', value: 'del', danger: true }]);
-        if (value === 'dup') location.href = '/ke-hoach/' + (await duplicatePlan(id, 'active', true));
-        if (value === 'tpl') { await duplicatePlan(id, 'template'); toast('Đã lưu làm mẫu'); }
-        if (value === 'done') { plan.status = plan.status === 'done' ? 'active' : 'done'; await API.update('plans', { eq: { id } }, { status: plan.status }); render(); }
-        if (value === 'del') { const c = await dialog('Xóa kế hoạch?', '<p>Toàn bộ checklist sẽ bị xóa, không thể khôi phục.</p>', [{ label: 'Giữ lại', value: null }, { label: 'Xóa vĩnh viễn', value: 'y', danger: true }]); if (c.value) { await API.remove('plans', { eq: { id } }); location.href = '/so-tay/ke-hoach'; } }
-        return;
-      }
-      if (e.target.closest('[data-finish]') || e.target.closest('[data-finish-skip]')) {
-        const note = $('#after-note')?.value.trim();
-        if (note && e.target.closest('[data-finish]')) {
-          const fam = await API.one('family_profiles', { eq: { user_id: Auth.user.id } });
-          const line = `${dateVN(today())} – ${plan.title}: ${note}`;
-          if (fam) await API.update('family_profiles', { eq: { user_id: Auth.user.id } }, { notes: [fam.notes, line].filter(Boolean).join('\n') });
-          else await API.insert('family_profiles', { notes: line });
-        }
-        plan.status = 'done';
-        await API.update('plans', { eq: { id } }, { status: 'done' });
-        toast('Đã lưu. Năm sau bạn có thể nhân bản kế hoạch này.');
-        render();
-      }
-    });
-    el.addEventListener('submit', async (e) => {
-      if (!e.target.matches('[data-add-item]')) return;
-      e.preventDefault();
-      const name = $('#ni').value.trim();
-      const c = catalog.find((x) => x.name === name);
-      let price = null;
-      if (c) { const pr = await API.one('price_reference', { eq: { item_id: c.id, region: plan.region || 'nam' } }); price = pr?.price_mid ?? null; }
-      await API.insert('plan_items', { plan_id: id, item_id: c?.id || null, name, group_name: c?.group_name || 'Khác', unit: c?.unit || '', qty: Number($('#nq').value) || 1, unit_price: price, necessity: 'nen-co', status: 'can-mua', sort: items.length });
-      toast('Đã thêm món');
-      reload();
-    });
-    el.addEventListener('focusout', async (e) => {
-      if (e.target.matches('[data-title]')) { const t = e.target.textContent.trim(); if (t && t !== plan.title) { plan.title = t; await API.update('plans', { eq: { id } }, { title: t }); toast('Đã đổi tên'); } }
-      if (e.target.matches('[data-notes]')) { if (e.target.value !== (plan.notes || '')) { plan.notes = e.target.value; await API.update('plans', { eq: { id } }, { notes: plan.notes }); toast('Đã lưu ghi chú'); } }
-    });
-  };
-
-  // ================= 20. Nếp nhà =================
-  Pages.family = async () => {
-    const el = app();
-    if (!Auth.user) return loginPrompt(el, 'Nếp nhà giúp hệ thống gợi ý đúng phong tục riêng của gia đình bạn.');
-    let fam = await API.one('family_profiles', { eq: { user_id: Auth.user.id } });
-    let members = await API.select('family_members', { eq: { user_id: Auth.user.id }, order: 'created_at' });
-    const render = () => {
-      el.innerHTML = `<h1>Nếp nhà</h1><p class="muted">Những thông tin này được dùng làm mặc định khi bạn tìm kiếm và lập kế hoạch. Chỉ bạn xem được.</p>
-      <form class="panel" data-fam>
-        <div class="row"><div class="field"><label for="hr">Vùng gốc của gia đình</label><select id="hr" name="home_region"><option value="">Chưa chọn</option>${Object.entries(REGION).map(([k, t]) => `<option value="${k}"${fam?.home_region === k ? ' selected' : ''}>${t}</option>`).join('')}</select><p class="hint">Dùng để chọn phong tục mặc định khi lập kế hoạch.</p></div>
-        <div class="field"><label for="dd">Thường cúng</label><select id="dd" name="default_diet"><option value="man">Mặn</option><option value="chay"${fam?.default_diet === 'chay' ? ' selected' : ''}>Chay</option></select></div></div>
-        <label class="check"><input type="checkbox" name="tien_thuong"${fam?.tien_thuong ? ' checked' : ''}> Nhà có làm lễ tiên thường (chiều hôm trước ngày giỗ)</label>
-        <div class="field" style="margin-top:14px"><label for="ai">Món luôn có trên mâm nhà mình</label><input id="ai" name="always_items" value="${esc((fam?.always_items || []).join(', '))}" placeholder="Ngăn cách bằng dấu phẩy"><p class="hint">Sẽ được thêm sẵn vào checklist.</p></div>
-        <div class="field"><label for="av">Món nhà không dùng</label><input id="av" name="avoid_items" value="${esc((fam?.avoid_items || []).join(', '))}"></div>
-        <div class="field"><label for="nt">Ghi chú nếp nhà</label><textarea id="nt" name="notes" rows="4">${esc(fam?.notes || '')}</textarea></div>
-        <button class="btn" type="submit">Lưu nếp nhà</button>
-      </form>
-      <div class="section-head" style="margin-top:32px"><h2>Người được thờ cúng</h2><button class="btn small" data-add-member>+ Thêm người</button></div>
-      ${members.length ? `<table class="data"><thead><tr><th>Tên hiển thị</th><th>Quan hệ</th><th>Ngày giỗ (âm)</th><th>Ghi chú</th><th></th></tr></thead><tbody>${members.map((m) => `<tr><td>${esc(m.display_name)}</td><td>${esc(m.relation || '')}</td><td>${m.lunar_day ? `${m.lunar_day}/${m.lunar_month}${m.is_leap ? ' (nhuận)' : ''}` : ''}</td><td class="small">${esc(m.note || '')}</td><td><button class="linkish small" data-del-member="${m.id}">Xóa</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty"><p>Chưa có ai. Thêm người thân để tự tạo ngày giỗ trong lịch.</p></div>'}`;
-    };
-    render();
-    el.addEventListener('submit', async (e) => {
-      if (!e.target.matches('[data-fam]')) return;
-      e.preventDefault();
-      const f = formData(e.target);
-      const row = { home_region: f.home_region || null, default_diet: f.default_diet, tien_thuong: !!f.tien_thuong, always_items: f.always_items.split(',').map((s) => s.trim()).filter(Boolean), avoid_items: f.avoid_items.split(',').map((s) => s.trim()).filter(Boolean), notes: f.notes || null };
-      if (fam) await API.update('family_profiles', { eq: { user_id: Auth.user.id } }, row); else [fam] = await API.insert('family_profiles', row);
-      fam = { ...fam, ...row };
-      toast('Đã lưu nếp nhà');
-    });
-    el.addEventListener('click', async (e) => {
-      if (e.target.closest('[data-add-member]')) {
-        const { value, form } = await dialog('Thêm người được thờ cúng', `<div class="field"><label for="mn">Tên hiển thị</label><input id="mn" name="display_name" required placeholder="Ví dụ: Ông nội"></div><div class="field"><label for="mr">Quan hệ</label><input id="mr" name="relation"></div><div class="row"><div class="field"><label for="md">Ngày mất (âm)</label><input id="md" name="lunar_day" type="number" min="1" max="30"></div><div class="field"><label for="mm">Tháng (âm)</label><input id="mm" name="lunar_month" type="number" min="1" max="12"></div></div><label class="check"><input type="checkbox" name="is_leap"> Mất vào tháng nhuận</label><div class="field" style="margin-top:12px"><label for="mo">Ghi chú</label><input id="mo" name="note" placeholder="Ví dụ: bà ăn chay – cúng mâm chay"></div><label class="check"><input type="checkbox" name="mk" checked> Tạo ngày giỗ trong lịch và nhắc trước</label>`, [{ label: 'Hủy', value: null }, { label: 'Thêm', value: 'ok', primary: true }]);
-        if (!value) return;
-        const f = formData(form);
-        let event_id = null;
-        if (f.mk && f.lunar_day && f.lunar_month) { const [ev] = await API.insert('events', { title: `Giỗ ${f.display_name.toLowerCase()}`, ritual_id: 1, date_type: 'lunar', day: Number(f.lunar_day), month: Number(f.lunar_month), is_leap: !!f.is_leap, recurrence: 'yearly', remind_days: [7, 1], remind_tien_thuong: !!fam?.tien_thuong, note: f.note || null }); event_id = ev.id; }
-        await API.insert('family_members', { display_name: f.display_name, relation: f.relation || null, lunar_day: f.lunar_day ? Number(f.lunar_day) : null, lunar_month: f.lunar_month ? Number(f.lunar_month) : null, is_leap: !!f.is_leap, note: f.note || null, event_id });
-        members = await API.select('family_members', { eq: { user_id: Auth.user.id }, order: 'created_at' });
-        toast(event_id ? 'Đã thêm và tạo ngày giỗ trong lịch' : 'Đã thêm');
-        render();
-      }
-      const d = e.target.closest('[data-del-member]');
-      if (d) { const c = await dialog('Xóa người này?', '<p>Ngày giỗ đã tạo trong lịch vẫn được giữ; bạn có thể xóa riêng trong Lịch.</p>', [{ label: 'Giữ lại', value: null }, { label: 'Xóa', value: 'y', danger: true }]); if (c.value) { await API.remove('family_members', { eq: { id: d.dataset.delMember } }); members = members.filter((m) => m.id !== d.dataset.delMember); render(); } }
-    });
-  };
-
-  // ================= 21. Yêu thích =================
-  Pages.favorites = async () => {
-    const el = app();
-    if (!Auth.user) return loginPrompt(el);
-    const favs = await API.select('favorites', { eq: { user_id: Auth.user.id } });
-    const supIds = favs.filter((f) => f.kind === 'supplier').map((f) => Number(f.ref_id));
-    const sups = supIds.length ? await API.select('suppliers', { in: { id: supIds } }) : [];
-    el.innerHTML = `<h1>Yêu thích</h1><div class="tabs"><button class="on">Cửa hàng (${sups.length})</button></div>${sups.length ? `<div class="grid g2">${sups.map((s) => `<article class="card"><h3><a href="/nha-cung-cap/${s.slug}">${esc(s.name)}</a></h3><p>${esc(s.type)}, ${esc(s.district)}, ${esc(s.province)}</p><div class="foot"><a class="btn small" href="https://zalo.me/${esc(s.zalo)}" target="_blank" rel="noopener" data-lead="${s.id}" data-channel="zalo">Nhắn Zalo</a><button class="linkish small" data-unfav="${favs.find((f) => f.kind === 'supplier' && Number(f.ref_id) === s.id).id}">Bỏ lưu</button></div></article>`).join('')}</div>` : '<div class="empty"><h3>Chưa lưu cửa hàng nào</h3><p>Bấm “Lưu” trên trang cửa hàng để xem lại nhanh tại đây.</p><a class="btn" href="/nha-cung-cap">Xem cửa hàng</a></div>'}`;
-    el.addEventListener('click', async (e) => { const u = e.target.closest('[data-unfav]'); if (u) { await API.remove('favorites', { eq: { id: u.dataset.unfav } }); u.closest('.card').remove(); toast('Đã bỏ lưu'); } });
-  };
 
   // ================= 22. Tài khoản =================
   Pages.account = async () => {
@@ -618,140 +355,663 @@
     });
   };
 
-  // ================= 23–26. Người bán =================
-  async function mySupplier() {
-    return Auth.user ? API.one('suppliers', { eq: { owner_id: Auth.user.id } }) : null;
+
+  // ================= Dùng chung: đơn hàng =================
+  const ORDER_ST = { moi: 'Đơn mới', da_xac_nhan: 'Đã xác nhận', dang_giao: 'Đang giao', hoan_thanh: 'Đã hoàn thành', da_huy: 'Đã hủy' };
+  const ORDER_FLOW = ['moi', 'da_xac_nhan', 'dang_giao', 'hoan_thanh'];
+  const ost = (s) => `<span class="ost ${s}">${ORDER_ST[s] || s}</span>`;
+  const dt = (s) => (s ? new Date(s).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+  const orderSteps = (s) => (s === 'da_huy' ? '<p class="note warn">Đơn đã hủy.</p>' : `<div class="order-steps" aria-label="Tiến trình đơn: ${ORDER_ST[s]}">${ORDER_FLOW.map((k, i) => `<span class="${i <= ORDER_FLOW.indexOf(s) ? 'done' : ''}">${ORDER_ST[k]}</span>`).join('')}</div>`);
+  const deliverText = (o) => [o.deliver_on ? dateVN(o.deliver_on) : '', o.deliver_time || ''].filter(Boolean).join(', ') || 'Sớm nhất có thể';
+
+  async function orderBundle(o) {
+    const [items, events] = await Promise.all([
+      API.select('order_items', { eq: { order_id: o.id }, order: 'id' }).catch(() => []),
+      API.select('order_events', { eq: { order_id: o.id }, order: 'created_at' }).catch(() => []),
+    ]);
+    return { items, events };
   }
-  Pages['seller-signup'] = async () => {
-    const el = app();
-    if (!Auth.user) return loginPrompt(el, 'Đăng nhập để đăng ký gian hàng.');
-    const mine = await mySupplier();
-    if (mine) { location.href = '/ban-hang'; return; }
-    const items = await API.select('offering_items', { order: 'group_name' });
-    const groups = [...new Set(items.map((i) => i.group_name)), 'Mâm cúng', 'Dịch vụ'];
-    let step = 1;
-    const data = {};
-    const render = () => {
-      el.innerHTML = `<div class="split right" style="padding:32px 0"><div><h1>Đăng ký bán hàng</h1><p class="muted">Khách tìm đến bạn đúng lúc họ đang chuẩn bị lễ. Miễn phí trong giai đoạn đầu; gian hàng hiển thị sau khi được xác minh.</p>
-        <div class="progress" style="margin:16px 0"><span style="width:${(step / 3) * 100}%"></span></div><p class="small muted">Bước ${step}/3</p>
-        <form class="panel" data-step>${step === 1 ? `<h3>Thông tin cửa hàng</h3><div class="field"><label for="sn">Tên cửa hàng</label><input id="sn" name="name" required value="${esc(data.name || '')}"></div><div class="field"><label for="st">Loại hình</label><select id="st" name="type">${['Tiệm hoa', 'Trái cây', 'Mâm cúng trọn gói', 'Đồ thờ, hương nến', 'Dịch vụ chuẩn bị lễ'].map((t) => `<option${data.type === t ? ' selected' : ''}>${t}</option>`).join('')}</select></div><div class="row"><div class="field"><label for="sp">Tỉnh / thành phố</label><input id="sp" name="province" required value="${esc(data.province || '')}"></div><div class="field"><label for="sd">Quận / huyện</label><input id="sd" name="district" required value="${esc(data.district || '')}"></div></div><div class="field"><label for="sa">Địa chỉ</label><input id="sa" name="address" required value="${esc(data.address || '')}"></div><div class="row"><div class="field"><label for="ph">Số điện thoại</label><input id="ph" name="phone" type="tel" required value="${esc(data.phone || '')}"></div><div class="field"><label for="zl">Zalo</label><input id="zl" name="zalo" value="${esc(data.zalo || '')}"></div></div>`
-          : step === 2 ? `<h3>Hoạt động</h3><div class="row"><div class="field"><label for="h1">Giờ mở cửa (T2–T7)</label><input id="h1" name="mon_sat" value="${esc(data.mon_sat || '06:30–20:00')}"></div><div class="field"><label for="h2">Chủ nhật</label><input id="h2" name="sun" value="${esc(data.sun || '07:00–18:00')}"></div></div><div class="field"><label for="dl">Khu vực giao hàng</label><input id="dl" name="delivery_area" value="${esc(data.delivery_area || '')}" placeholder="Ví dụ: Quận 1, 3, 10 hoặc Không giao hàng"></div><fieldset class="field" style="border:0;padding:0"><legend style="font-weight:500;margin-bottom:6px">Nhóm sản phẩm chính</legend><div class="chips">${groups.map((g) => `<label class="chip"><input type="checkbox" name="g_${esc(g)}"${(data.groups || []).includes(g) ? ' checked' : ''}> ${esc(g)}</label>`).join('')}</div></fieldset>`
-          : `<h3>Xác minh</h3><p class="small">Chúng tôi sẽ gọi điện xác minh trong 1–3 ngày làm việc.</p><div class="field"><label for="ds">Giới thiệu ngắn</label><textarea id="ds" name="description" rows="3">${esc(data.description || '')}</textarea></div><div class="field"><label for="ph2">Link ảnh mặt tiền cửa hàng (tùy chọn)</label><input id="ph2" name="storefront_photo_url" type="url"></div><label class="check"><input type="checkbox" name="agree" required> Tôi đồng ý với <a href="/chinh-sach/nguoi-ban" target="_blank">điều khoản người bán</a> và cam kết thông tin giá, thành phần là đúng thực tế.</label>`}
-          <div class="row" style="margin-top:16px">${step > 1 ? '<button class="btn quiet" type="button" data-back>Quay lại</button>' : ''}<button class="btn" type="submit">${step < 3 ? 'Tiếp tục' : 'Gửi đăng ký'}</button></div></form></div>
-        <aside class="panel tint"><h3>Vì sao nên tham gia</h3><ul class="small"><li>Xuất hiện khi khách lập kế hoạch và còn thiếu món bạn bán</li><li>Khách liên hệ trực tiếp qua Zalo, điện thoại</li><li>Theo dõi lượt xem, lượt liên hệ theo từng dịp lễ</li></ul></aside></div>`;
+  function orderDetailHtml(o, { items, events }, sup) {
+    return `<div class="order-detail">${orderSteps(o.status)}
+      <dl class="kv"><dt>Mã đơn</dt><dd><strong>${esc(o.code)}</strong></dd><dt>Đặt lúc</dt><dd>${dt(o.created_at)}</dd>${sup ? `<dt>Nhà cung cấp</dt><dd>${esc(sup.name)}</dd>` : ''}<dt>Người nhận</dt><dd>${esc(o.customer_name)} · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd><dt>Địa chỉ</dt><dd>${esc(o.address)}</dd><dt>Giao</dt><dd>${esc(deliverText(o))}</dd>${o.note ? `<dt>Ghi chú</dt><dd>${esc(o.note)}</dd>` : ''}</dl>
+      <ul class="items-mini">${items.map((i) => `<li>${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : ''}<span>${esc(i.name)}${i.option_name ? ` <span class="small muted">(${esc(i.option_name)})</span>` : ''}<br><span class="small muted">${i.qty} × ${vnd(i.unit_price)}</span></span><strong>${vnd(i.qty * i.unit_price)}</strong></li>`).join('')}</ul>
+      <p style="text-align:right;margin:8px 0 14px">Tổng cộng: <strong style="font-size:1.15rem;color:var(--copper)">${vnd(o.total)}</strong> <span class="small muted">· thanh toán khi nhận hàng</span></p>
+      ${events.length ? `<h4 style="margin:0 0 6px">Lịch sử đơn</h4><ul class="timeline">${events.map((e) => `<li><span><strong>${ORDER_ST[e.status] || e.status}</strong> <span class="small muted">${dt(e.created_at)}</span>${e.note ? `<br><span class="small">${esc(e.note)}</span>` : ''}</span></li>`).join('')}</ul>` : ''}</div>`;
+  }
+  async function supplierMap() {
+    const list = await API.select('suppliers', { order: 'name' }).catch(() => []);
+    return Object.fromEntries(list.map((s) => [s.id, s]));
+  }
+
+  // ================= Cá nhân hóa kế hoạch: xem trước trực tiếp =================
+  Pages.personalize = async () => {
+    const form = $('[data-ph-form]');
+    const out = $('[data-ph-preview]');
+    if (!form || !out) return;
+    const set = (k, v) => { const dd = $(`[data-k="${k}"]`, out); if (dd) dd.textContent = v; };
+    const upd = () => {
+      const f = formData(form);
+      const sel = $('#p-loai');
+      set('loai', sel && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '—');
+      if (f.ngay) { const d = new Date(f.ngay + 'T00:00:00'); set('ngay', `${WEEKDAY[d.getDay()]}, ${dateVN(d)} (${lunarText(d)})`); } else set('ngay', 'Chưa chọn');
+      set('vung', REGION[f.vung] || '—');
+      const n = Math.max(1, Number(f.nguoi) || 1);
+      set('nguoi', `${n} người (${Math.max(1, Math.ceil(n / 8))} mâm)`);
+      set('an', f.an === 'chay' ? 'Chay' : 'Mặn');
+      set('ngansach', f.ngansach ? vnd(f.ngansach) : 'Chưa rõ');
     };
-    render();
-    el.addEventListener('click', (e) => { if (e.target.closest('[data-back]')) { step--; render(); } });
-    el.addEventListener('submit', async (e) => {
+    $$('[name=quick]', form).forEach((r) => r.addEventListener('change', () => { $('#p-loai').value = r.value; upd(); }));
+    form.addEventListener('input', upd);
+    form.addEventListener('change', upd);
+    upd();
+  };
+
+  // ================= Marketplace: bộ lọc =================
+  Pages.market = async () => {
+    // Các ô có data-autosubmit đã gắn ở initCommon; chỉ thêm: bỏ trống giá trị khi gửi để URL gọn
+    $$('form.filters, .market-search form').forEach((f) => f.addEventListener('submit', () => $$('input,select', f).forEach((i) => { if (!i.value) i.disabled = true; })));
+  };
+
+  // ================= Chi tiết sản phẩm: ảnh, quy cách, số lượng, thêm vào giỏ =================
+  Pages.product = async () => {
+    const { product: p } = pageData();
+    const gal = $('[data-gallery]');
+    if (gal) gal.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-src]');
+      if (!b) return;
+      $('[data-main]', gal).src = b.dataset.src;
+      $$('[data-src]', gal).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    });
+    const form = $('[data-add-cart]');
+    if (!form || !p) return;
+    const qty = $('[name=qty]', form);
+    const price = () => Number(($('[name=option]:checked', form) || {}).dataset?.price || p.options[0].price);
+    const showPrice = () => { $('[data-price]').textContent = vnd(price() * Math.max(1, Number(qty.value) || 1)); };
+    form.addEventListener('change', showPrice);
+    qty.addEventListener('input', showPrice);
+    $$('[data-step]', form).forEach((b) => b.addEventListener('click', () => { qty.value = Math.max(1, Math.min(99, (Number(qty.value) || 1) + Number(b.dataset.step))); showPrice(); }));
+    form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const f = formData(e.target);
-      if (step === 2) f.groups = groups.filter((g) => f['g_' + g]);
-      Object.assign(data, f);
-      if (step < 3) { step++; return render(); }
-      await API.insert('suppliers', { slug: slugify(data.name) + '-' + Math.random().toString(36).slice(2, 6), owner_id: Auth.user.id, name: data.name, type: data.type, province: data.province, district: data.district, address: data.address, phone: data.phone, zalo: data.zalo || data.phone, opening_hours: { mon_sat: data.mon_sat, sun: data.sun }, delivery_area: data.delivery_area, product_groups: data.groups || [], description: data.description, storefront_photo_url: data.storefront_photo_url || null, status: 'pending' });
-      location.href = '/ban-hang';
+      const act = e.submitter ? e.submitter.value : 'cart';
+      const opt = ($('[name=option]:checked', form) || {}).value || p.options[0].name;
+      App.Cart.add({ product_id: p.id, slug: p.slug, name: p.name, option: opt, price: price(), qty: Math.max(1, Math.min(99, Number(qty.value) || 1)), image: p.image, supplier_id: p.supplier_id, supplier_name: p.supplier_name, unit: p.unit });
+      if (act === 'buy') { location.href = '/gio-hang'; return; }
+      toast('Đã thêm vào giỏ hàng');
     });
   };
+
+  // ================= Chi tiết nghi lễ =================
+  Pages.ritual = async () => {
+    // Nút "Lưu", "Thêm vào lịch", "Lập kế hoạch" dùng hành vi chung (initCommon).
+  };
+
+  // ================= Hợp tác nhà cung cấp =================
+  Pages.partner = async () => {
+    const form = $('[data-partner-form]');
+    if (!form) return;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = $('.form-error', form);
+      err.hidden = true;
+      const f = new FormData(form);
+      const p = { business_name: f.get('business_name'), contact_name: f.get('contact_name') || null, email: f.get('email'), phone: String(f.get('phone') || '').replace(/[\s.-]/g, ''), province: f.get('province'), branches: f.get('branches') || null, categories: f.getAll('categories'), message: f.get('message') || null };
+      const btn = $('button[type=submit]', form);
+      btn.disabled = true;
+      try {
+        await API.rpc('submit_partner_request', { p });
+        form.innerHTML = `<h3>Đã nhận đăng ký của ${esc(p.business_name)}</h3><p>Chúng tôi sẽ liên hệ qua <strong>${esc(p.email)}</strong> hoặc số <strong>${esc(p.phone)}</strong> trong 1–2 ngày làm việc để xác minh và tạo tài khoản cho bạn.</p><a class="btn light" href="/">Về trang chủ</a>`;
+      } catch (x) {
+        err.textContent = x.message;
+        err.hidden = false;
+        btn.disabled = false;
+      }
+    });
+  };
+
+  // ================= Giỏ hàng và đặt hàng =================
+  Pages.cart = async () => {
+    const el = app();
+    const render = () => {
+      const list = App.Cart.get();
+      if (!list.length) {
+        el.innerHTML = '<div class="wrap" style="padding:56px 0 72px"><div class="empty-f"><h3>Giỏ hàng đang trống</h3><p>Chọn lễ vật, mâm cúng từ các nhà cung cấp đã xác minh.</p><a class="btn" href="/marketplace">Mở Marketplace</a></div></div>';
+        return;
+      }
+      const groups = {};
+      list.forEach((x, i) => (groups[x.supplier_id] = groups[x.supplier_id] || { name: x.supplier_name, rows: [] }).rows.push([x, i]));
+      const total = list.reduce((s, x) => s + x.price * x.qty, 0);
+      const u = Auth.user || {};
+      const tmr = new Date(); tmr.setDate(tmr.getDate() + 1);
+      el.innerHTML = `<div class="wrap"><div class="cart-layout">
+        <div>${Object.values(groups).map((g) => `<section class="cart-group"><div class="cart-group-head"><span>Nhà cung cấp: <strong>${esc(g.name)}</strong></span><span class="small muted">${g.rows.length} sản phẩm</span></div>
+          ${g.rows.map(([x, i]) => `<div class="cart-item"><img src="${esc(x.image || '/img/sp-trai-cay.jpg')}" alt=""><div><h3><a href="/san-pham/${esc(x.slug)}">${esc(x.name)}</a></h3><div class="opt">${esc(x.option)} · ${vnd(x.price)} / ${esc(x.unit || 'phần')}</div></div>
+            <span class="qty"><button type="button" data-q="${i}" data-d="-1" aria-label="Giảm số lượng ${esc(x.name)}">−</button><input type="number" min="1" max="99" value="${x.qty}" data-qi="${i}" aria-label="Số lượng ${esc(x.name)}"><button type="button" data-q="${i}" data-d="1" aria-label="Tăng số lượng ${esc(x.name)}">+</button></span>
+            <div style="display:flex;align-items:center;gap:4px"><span class="line-total">${vnd(x.price * x.qty)}</span><button class="rm" type="button" data-rm="${i}" aria-label="Bỏ ${esc(x.name)} khỏi giỏ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div></div>`).join('')}</section>`).join('')}
+          <p class="small muted">Đơn có sản phẩm của nhiều nhà cung cấp sẽ được tách thành nhiều đơn; mỗi nhà cung cấp tự giao phần của mình.</p></div>
+        <aside class="summary-card fcard"><h3>Thông tin giao hàng</h3>
+          <form data-checkout novalidate>
+            <div class="field"><label for="ck-name">Họ tên người nhận</label><input id="ck-name" name="customer_name" required autocomplete="name" value="${esc(u.display_name || '')}"></div>
+            <div class="field"><label for="ck-phone">Số điện thoại</label><input id="ck-phone" name="phone" type="tel" required autocomplete="tel" value="${esc(u.phone || '')}"></div>
+            <div class="field"><label for="ck-addr">Địa chỉ giao hàng</label><textarea id="ck-addr" name="address" rows="2" required autocomplete="street-address"></textarea></div>
+            <div class="row"><div class="field"><label for="ck-day">Ngày nhận</label><input id="ck-day" name="deliver_on" type="date" min="${isoDate(today())}" value="${isoDate(tmr)}"></div>
+              <div class="field"><label for="ck-time">Khung giờ</label><select id="ck-time" name="deliver_time"><option>Sáng (6:00 – 10:00)</option><option>Trưa (10:00 – 13:00)</option><option>Chiều (13:00 – 17:00)</option><option>Tối (17:00 – 20:00)</option></select></div></div>
+            <div class="field"><label for="ck-note">Ghi chú cho nhà cung cấp</label><textarea id="ck-note" name="note" rows="2" placeholder="Ví dụ: gọi trước khi giao, mâm cúng giỗ ông nội"></textarea></div>
+            <div class="line"><span>Tạm tính</span><span>${vnd(total)}</span></div>
+            <div class="line"><span>Phí giao</span><span>Nhà cung cấp báo khi xác nhận</span></div>
+            <div class="grand"><span>Tổng cộng</span><strong>${vnd(total)}</strong></div>
+            <p class="small muted" style="margin:8px 0 12px">Thanh toán khi nhận hàng (COD). Nhà cung cấp gọi xác nhận trước khi giao.</p>
+            <p class="form-error small" role="alert" hidden></p>
+            <button class="btn block" type="submit">${Auth.user ? 'Đặt hàng' : 'Đăng nhập để đặt hàng'}</button>
+          </form></aside></div></div>`;
+    };
+    render();
+    el.addEventListener('click', (e) => {
+      const q = e.target.closest('[data-q]');
+      if (q) { const it = App.Cart.get()[q.dataset.q]; App.Cart.setQty(Number(q.dataset.q), it.qty + Number(q.dataset.d)); return render(); }
+      const rm = e.target.closest('[data-rm]');
+      if (rm) { App.Cart.remove(Number(rm.dataset.rm)); toast('Đã bỏ khỏi giỏ'); render(); }
+    });
+    el.addEventListener('change', (e) => { if (e.target.matches('[data-qi]')) { App.Cart.setQty(Number(e.target.dataset.qi), Number(e.target.value) || 1); render(); } });
+    el.addEventListener('submit', async (e) => {
+      if (!e.target.matches('[data-checkout]')) return;
+      e.preventDefault();
+      if (!Auth.user) { location.href = '/dang-nhap?next=/gio-hang'; return; }
+      const form = e.target;
+      const err = $('.form-error', form);
+      err.hidden = true;
+      const f = formData(form);
+      f.phone = String(f.phone || '').replace(/[\s.-]/g, '');
+      const problem = f.customer_name.trim().length < 2 ? 'Vui lòng nhập họ tên người nhận.' : !/^\+?[0-9]{9,14}$/.test(f.phone) ? 'Số điện thoại chưa đúng, vui lòng kiểm tra lại.' : f.address.trim().length < 6 ? 'Vui lòng nhập địa chỉ giao hàng đầy đủ.' : '';
+      if (problem) { err.textContent = problem; err.hidden = false; return; }
+      const btn = $('button[type=submit]', form);
+      btn.disabled = true;
+      btn.textContent = 'Đang đặt hàng…';
+      try {
+        const items = App.Cart.get().map((x) => ({ product_id: x.product_id, option: x.option, qty: x.qty }));
+        const res = await API.rpc('place_order', { p: { ...f, deliver_on: f.deliver_on || null, items } });
+        const orders = Array.isArray(res) ? res : [];
+        const token = await App.accessToken();
+        post('/api/orders/notify', { order_ids: orders.map((o) => o.id), token }).catch(() => null);
+        App.Cart.clear();
+        location.href = '/don-hang?ma=' + encodeURIComponent(orders.map((o) => o.code).join(','));
+      } catch (x) {
+        err.textContent = x.message;
+        err.hidden = false;
+        btn.disabled = false;
+        btn.textContent = 'Đặt hàng';
+      }
+    });
+  };
+
+  // ================= Đặt hàng thành công =================
+  Pages['order-done'] = async () => {
+    const el = app();
+    const codes = (qs('ma') || '').split(',').filter(Boolean);
+    let orders = [];
+    if (Auth.user && codes.length) orders = await API.select('orders', { in: { code: codes } }).catch(() => []);
+    const sups = orders.length ? await supplierMap() : {};
+    el.innerHTML = `<div class="wrap" style="padding:40px 0 72px;max-width:760px">
+      <div class="fcard" style="text-align:center;padding:32px"><h2 style="margin:0 0 6px">Đơn hàng đã được gửi đến nhà cung cấp</h2><p style="margin:0 0 6px">Mã đơn: <strong>${codes.map(esc).join(', ') || '—'}</strong></p><p class="small muted" style="margin:0">Nhà cung cấp nhận thông báo qua email và sẽ gọi xác nhận trước khi giao. Bạn theo dõi trạng thái trong <a href="/cua-toi#don-hang">Của tôi › Lịch sử giao dịch</a>.</p></div>
+      ${orders.map((o) => `<div class="fcard" style="margin-top:16px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h3 style="margin:0">${esc(sups[o.supplier_id]?.name || 'Nhà cung cấp')}</h3>${ost(o.status)}</div><p class="small" style="margin:6px 0 0">${esc(o.code)} · ${vnd(o.total)} · giao ${esc(deliverText(o))}</p></div>`).join('')}
+      <div style="display:flex;gap:10px;justify-content:center;margin-top:24px"><a class="btn light" href="/marketplace">Tiếp tục mua</a><a class="btn" href="/cua-toi#don-hang">Xem đơn của tôi</a></div></div>`;
+  };
+
+  // ================= Của tôi =================
+  Pages.mine = async () => {
+    const el = app();
+    if (!Auth.user) { el.innerHTML = '<div class="wrap" style="padding:40px 0">' + '</div>'; return loginPrompt($('.wrap', el), 'Đăng nhập để lưu ngày giỗ, nghi lễ, kế hoạch và theo dõi đơn hàng.'); }
+    const uid = Auth.user.id;
+    const { allRituals = [] } = pageData();
+    const ritualBySlug = Object.fromEntries(allRituals.map((r) => [r.slug, r]));
+    const ritualById = Object.fromEntries(allRituals.map((r) => [String(r.id), r]));
+    const [events, favs, plans, fam, orders] = await Promise.all([
+      API.select('events', { eq: { user_id: uid } }).catch(() => []),
+      API.select('favorites', { eq: { user_id: uid }, order: '-created_at' }).catch(() => []),
+      API.select('plans', { eq: { user_id: uid }, order: '-created_at' }).catch(() => []),
+      API.one('family_profiles', { eq: { user_id: uid } }).catch(() => null),
+      API.select('orders', { eq: { user_id: uid }, order: '-created_at' }).catch(() => []),
+    ]);
+    const favP = favs.filter((f) => f.kind === 'product').map((f) => f.ref_id);
+    const favS = favs.filter((f) => f.kind === 'supplier').map((f) => f.ref_id);
+    const [prods, sups] = await Promise.all([
+      favP.length ? API.select('supplier_products', { in: { id: favP } }).catch(() => []) : [],
+      supplierMap(),
+    ]);
+    const upcoming = events.map((e) => ({ e, n: nextOfEvent(e) })).filter((x) => x.n).sort((a, b) => a.n.date - b.n.date);
+    const savedRituals = favs.filter((f) => f.kind === 'ritual').map((f) => ritualBySlug[f.ref_id] || ritualById[f.ref_id]).filter(Boolean);
+    const notes = (fam?.notes || '').split('\n').filter(Boolean);
+    el.innerHTML = `<div class="wrap"><div class="mine-grid">
+      <section class="fcard"><div class="section-head" style="margin-bottom:12px"><h3 style="margin:0">Lịch giỗ gia đình</h3><button class="btn small light" data-add-gio>Thêm ngày giỗ</button></div>
+        ${upcoming.length ? upcoming.slice(0, 5).map(({ e, n }) => { const d = n.date; const left = daysBetween(today(), d); return `<div class="gio-row"><div class="datebox"><strong>${d.getDate()}</strong><span>Th${d.getMonth() + 1}</span></div><div><strong>${esc(e.title)}</strong><div class="small muted">${WEEKDAY[d.getDay()]}, ${dateVN(d)} · ${e.date_type === 'lunar' ? `âm lịch ${e.day}/${e.month}` : lunarText(d)}</div></div><span class="small" style="color:var(--copper);white-space:nowrap">${left === 0 ? 'Hôm nay' : `Còn ${left} ngày`}</span></div>`; }).join('') + '<a class="small" href="/lich">Xem trên lịch</a>' : '<p class="muted small">Chưa có ngày giỗ nào. Lưu theo âm lịch, hệ thống tự tính ngày dương mỗi năm và nhắc trước.</p>'}</section>
+      <section class="fcard"><h3>Các nghi lễ đã lưu</h3>${savedRituals.length ? savedRituals.map((r) => `<a class="saved-row" href="/nghi-le/${esc(r.slug)}"><span>${esc(r.name)}</span><span class="arr" aria-hidden="true">›</span></a>`).join('') : '<p class="muted small">Bấm “Lưu” ở trang nghi lễ để giữ lại hướng dẫn hay dùng. <a href="/nghi-le">Khám phá nghi lễ</a></p>'}</section>
+      <section class="fcard"><div class="section-head" style="margin-bottom:12px"><h3 style="margin:0">Checklist từng sử dụng</h3><a class="small" href="/ke-hoach">Tất cả kế hoạch</a></div>
+        ${plans.length ? plans.slice(0, 4).map((p) => `<div class="cl-row"><div><strong>${esc(p.title)}</strong><div class="sub">${p.event_date ? dateVN(p.event_date) : 'Chưa chọn ngày'}${p.status === 'done' ? ' · Đã xong' : p.status === 'template' ? ' · Mẫu' : ''}</div></div><div style="display:flex;gap:6px"><a class="btn small light" href="/ke-hoach/${p.id}">Mở</a><button class="btn small soft" data-reuse="${p.id}">Dùng lại</button></div></div>`).join('') : '<p class="muted small">Chưa có kế hoạch nào. <a href="/ca-nhan-hoa">Lập kế hoạch đầu tiên</a></p>'}</section>
+      <section class="fcard"><div class="section-head" style="margin-bottom:12px"><h3 style="margin:0">Ghi chú phong tục riêng</h3><button class="btn small light" data-add-note>Thêm ghi chú</button></div>
+        ${notes.length ? `<div class="note-box">${notes.slice(-6).map((n) => `<p>${esc(n)}</p>`).join('')}</div>` : '<p class="muted small">Ghi lại nếp nhà: món bắt buộc, món kiêng, ai phụ trách việc gì… để năm sau không phải nhớ lại.</p>'}
+        ${fam && (fam.always_items || fam.avoid_items) ? `<p class="small">${fam.always_items ? `<strong>Luôn có:</strong> ${esc(fam.always_items)}<br>` : ''}${fam.avoid_items ? `<strong>Không dùng:</strong> ${esc(fam.avoid_items)}` : ''}</p>` : ''}</section>
+      <section class="fcard"><h3>Sản phẩm yêu thích</h3>${prods.length ? prods.map((p) => `<a class="saved-row" href="/san-pham/${esc(p.slug)}"><span>${esc(p.name)} <span class="small muted">· ${vnd(p.price_low)}</span></span><span class="arr" aria-hidden="true">›</span></a>`).join('') : '<p class="muted small">Bấm biểu tượng tim ở trang sản phẩm để lưu. <a href="/marketplace">Mở Marketplace</a></p>'}</section>
+      <section class="fcard"><h3>Nhà cung cấp yêu thích</h3>${favS.map((id) => sups[id]).filter(Boolean).map((s) => `<a class="saved-row" href="/nha-cung-cap/${esc(s.slug)}"><span>${esc(s.name)} <span class="small muted">· ${esc(s.province || '')}</span></span><span class="arr" aria-hidden="true">›</span></a>`).join('') || '<p class="muted small">Chưa lưu nhà cung cấp nào.</p>'}</section>
+      <section class="fcard full" id="don-hang"><h3>Lịch sử giao dịch</h3>
+        ${orders.length ? `<div class="table-scroll"><table class="f-table"><thead><tr><th>Mã đơn</th><th>Ngày đặt</th><th>Nhà cung cấp</th><th>Giao</th><th>Tổng tiền</th><th>Trạng thái</th></tr></thead><tbody>${orders.map((o) => `<tr class="click" data-order="${o.id}" tabindex="0"><td><strong>${esc(o.code)}</strong></td><td>${dateVN(o.created_at)}</td><td>${esc(sups[o.supplier_id]?.name || '')}</td><td>${esc(deliverText(o))}</td><td>${vnd(o.total)}</td><td>${ost(o.status)}</td></tr>`).join('')}</tbody></table></div><p class="small muted" style="margin:10px 0 0">Bấm vào một đơn để xem chi tiết. Đơn còn “Đơn mới” có thể tự hủy.</p>` : '<p class="muted small">Chưa có đơn hàng. Đơn đặt trên Marketplace sẽ hiện ở đây kèm trạng thái giao.</p>'}</section>
+    </div></div>`;
+    const openOrder = async (id) => {
+      const o = orders.find((x) => x.id === id);
+      const b = await orderBundle(o);
+      const { value } = await dialog(`Đơn ${o.code}`, orderDetailHtml(o, b, sups[o.supplier_id]), o.status === 'moi' ? [{ label: 'Hủy đơn', value: 'cancel', danger: true }, { label: 'Đóng', value: null, primary: true }] : [{ label: 'Đóng', value: null, primary: true }]);
+      if (value === 'cancel') {
+        const c = await dialog('Hủy đơn này?', `<p>Nhà cung cấp ${esc(sups[o.supplier_id]?.name || '')} sẽ thấy đơn đã hủy.</p>`, [{ label: 'Giữ đơn', value: null }, { label: 'Hủy đơn', value: 'y', danger: true }]);
+        if (!c.value) return;
+        try { await API.rpc('cancel_my_order', { p_order_id: o.id }); toast('Đã hủy đơn'); Pages.mine(); } catch (x) { toast(x.message, 4000); }
+      }
+    };
+    el.onclick = async (e) => {
+      const tr = e.target.closest('[data-order]');
+      if (tr) return openOrder(tr.dataset.order);
+      if (e.target.closest('[data-add-gio]')) { const ev = await eventDialog({ title: 'Giỗ ', date_type: 'lunar', recurrence: 'yearly', remind_days: [3, 1] }); if (ev) Pages.mine(); return; }
+      const ru = e.target.closest('[data-reuse]');
+      if (ru) { ru.disabled = true; location.href = '/ke-hoach/' + (await duplicatePlan(ru.dataset.reuse, 'active', true)); return; }
+      if (e.target.closest('[data-add-note]')) {
+        const { value, form } = await dialog('Ghi chú phong tục riêng', `<div class="field"><label for="fn">Ghi chú</label><textarea id="fn" name="n" rows="3" required placeholder="Ví dụ: giỗ ông nội luôn có canh khổ qua; nhà không đốt vàng mã"></textarea></div><div class="field"><label for="fa">Món luôn có</label><input id="fa" name="always" value="${esc(fam?.always_items || '')}"></div><div class="field"><label for="fv">Món không dùng</label><input id="fv" name="avoid" value="${esc(fam?.avoid_items || '')}"></div>`, [{ label: 'Hủy', value: null }, { label: 'Lưu', value: 'ok', primary: true }]);
+        if (!value) return;
+        const f = formData(form);
+        const patch = { notes: [fam?.notes, f.n.trim()].filter(Boolean).join('\n'), always_items: f.always || null, avoid_items: f.avoid || null };
+        if (fam) await API.update('family_profiles', { eq: { user_id: uid } }, patch); else await API.insert('family_profiles', patch);
+        toast('Đã lưu ghi chú');
+        Pages.mine();
+      }
+    };
+    el.onkeydown = (e) => { const tr = e.target.closest('[data-order]'); if (tr && e.key === 'Enter') openOrder(tr.dataset.order); };
+    if (location.hash === '#don-hang') $('#don-hang')?.scrollIntoView({ block: 'start' });
+  };
+
+  // ================= Kế hoạch của tôi: danh sách | trình chỉnh | ngân sách =================
+  Pages.plans = async () => {
+    const el = app();
+    if (!Auth.user) { el.innerHTML = '<div class="wrap" style="padding:40px 0"></div>'; return loginPrompt($('.wrap', el), 'Đăng nhập để tạo và lưu kế hoạch của bạn.'); }
+    const uid = Auth.user.id;
+    let id = location.pathname.split('/')[2] || null;
+    if (id === 'moi') {
+      const pending = JSON.parse(localStorage.getItem('pendingPlan') || 'null');
+      if (pending) { const p = await createPlanFrom(pending); localStorage.removeItem('pendingPlan'); id = p.id; history.replaceState(null, '', '/ke-hoach/' + id); } else id = null;
+    }
+    let list = await API.select('plans', { eq: { user_id: uid }, order: '-created_at' });
+    if (!id && list.length) id = (list.find((p) => p.status === 'active') || list[0]).id;
+    if (!list.length) {
+      el.innerHTML = `<div class="wrap" style="padding:48px 0 72px"><div class="empty-f"><h3>Bạn chưa có kế hoạch nào</h3><p>Chọn dịp lễ, số người và ngân sách – hệ thống gợi ý danh sách lễ vật để bạn chỉnh theo nếp nhà.</p><a class="btn" href="/ca-nhan-hoa">Tạo kế hoạch đầu tiên</a></div></div>`;
+      return;
+    }
+    let plan = list.find((p) => String(p.id) === String(id));
+    if (!plan) { el.innerHTML = '<div class="wrap" style="padding:48px 0"><div class="empty-f"><h3>Không tìm thấy kế hoạch</h3><p>Kế hoạch có thể đã bị xóa.</p><a class="btn" href="/ke-hoach">Về danh sách kế hoạch</a></div></div>'; return; }
+    let items = await API.select('plan_items', { eq: { plan_id: plan.id }, order: 'sort' });
+    const catalog = await API.select('offering_items', { order: 'name' }).catch(() => []);
+    const priceOf = (i) => (i.price_actual != null ? Number(i.price_actual) : (Number(i.unit_price) || 0) * Number(i.qty || 1));
+    const PILL = { 'can-mua': ['', 'Cần mua'], 'da-mua': ['bought', 'Đã mua'], 'da-co': ['ok', 'Đã có'] };
+    const render = () => {
+      const date = plan.event_date ? new Date(plan.event_date + 'T00:00:00') : null;
+      const left = date ? daysBetween(today(), date) : null;
+      const est = items.filter((i) => i.status !== 'da-co').reduce((s, i) => s + priceOf(i), 0);
+      const bought = items.filter((i) => i.status === 'da-mua').reduce((s, i) => s + priceOf(i), 0);
+      const missing = items.filter((i) => i.status === 'can-mua');
+      const over = plan.budget && est > plan.budget;
+      const pct = plan.budget ? Math.min(100, Math.round((est / plan.budget) * 100)) : 0;
+      el.innerHTML = `<div class="wrap"><div class="plan3">
+        <nav class="plan-list" aria-label="Danh sách kế hoạch"><h3>Kế hoạch đã lưu</h3>
+          ${list.map((p) => `<a class="pl" href="/ke-hoach/${p.id}" aria-current="${String(p.id) === String(plan.id)}">${esc(p.title)}<small>${p.event_date ? dateVN(p.event_date) : 'Chưa chọn ngày'}${p.status === 'done' ? ' · Đã xong' : p.status === 'template' ? ' · Mẫu' : ''}</small></a>`).join('')}
+          <a class="btn light block" href="/ca-nhan-hoa" style="margin-top:12px">Tạo kế hoạch mới</a></nav>
+        <section class="plan-editor fcard">
+          <div class="head"><div><h2 contenteditable="true" spellcheck="false" data-title aria-label="Tên kế hoạch">${esc(plan.title)}</h2>
+            <p class="meta">${date ? `${WEEKDAY[date.getDay()]}, ${dateVN(date)} · ${lunarText(date)}${left >= 0 ? ` · còn ${left} ngày` : ''}` : 'Chưa chọn ngày'} <button class="linkish small" data-date>${date ? 'Đổi ngày' : 'Chọn ngày'}</button>${plan.people ? ` · ${plan.people} người` : ''}${plan.region ? ` · ${REGION[plan.region]}` : ''}${plan.diet ? ` · ${plan.diet === 'chay' ? 'chay' : 'mặn'}` : ''}</p></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small light" data-share>Chia sẻ</button><button class="btn small light" onclick="window.print()">In</button><button class="btn small light" data-more>Tùy chọn</button></div></div>
+          <div class="table-scroll"><table class="f-table"><thead><tr><th>Vật phẩm</th><th>Số lượng</th><th>Chi phí</th><th>Trạng thái</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
+            ${items.map((i) => `<tr><td><strong>${esc(i.name)}</strong>${i.necessity === 'tuy-chon' ? ' <span class="need tuy-chon">Tùy chọn</span>' : ''}${i.assignee || i.note ? `<div class="small muted">${[i.assignee ? `${esc(i.assignee)} phụ trách` : '', esc(i.note || '')].filter(Boolean).join(' · ')}</div>` : ''}</td><td>${i.qty} ${esc(i.unit || '')}</td><td>${vnd(priceOf(i))}</td><td><button class="st-pill ${PILL[i.status][0]}" data-tick="${i.id}" aria-label="${esc(i.name)}: ${PILL[i.status][1]}, bấm để đổi">${PILL[i.status][1]}</button></td><td style="white-space:nowrap"><button class="linkish small" data-edit-item="${i.id}">Sửa</button> · <button class="linkish small" data-del-item="${i.id}">Xóa</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Chưa có vật phẩm nào.</td></tr>'}
+          </tbody></table></div>
+          <form class="row" data-add-item style="margin-top:14px;align-items:flex-end"><div class="field" style="flex:2 1 220px;margin:0"><label for="ni">Thêm vật phẩm</label><input id="ni" list="cat-list" placeholder="Gõ tên hoặc chọn từ danh mục" required></div><div class="field" style="flex:0 1 100px;margin:0"><label for="nq">Số lượng</label><input id="nq" type="number" min="1" value="1"></div><button class="btn soft" type="submit">+ Thêm vật phẩm</button><datalist id="cat-list">${catalog.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist></form>
+          <div class="field" style="margin-top:20px"><label for="pn">Ghi chú</label><textarea id="pn" rows="3" data-notes placeholder="Ví dụ: cô Út mang xôi, anh Hai mua hoa">${esc(plan.notes || '')}</textarea></div>
+        </section>
+        <aside class="budget-side">
+          <div class="fcard tinted"><h3>Ngân sách</h3><div class="big" style="${over ? 'color:#a3261b' : ''}">${vnd(est)}</div><p class="small muted" style="margin:2px 0 8px">${plan.budget ? `trên ${vnd(plan.budget)} dự kiến` : 'chưa đặt ngân sách'} <button class="linkish small" data-budget>${plan.budget ? 'Sửa' : 'Đặt'}</button></p>
+            ${plan.budget ? `<div class="progress" role="img" aria-label="Đã dùng ${pct}% ngân sách"><span style="width:${pct}%;${over ? 'background:#a3261b' : ''}"></span></div>` : ''}
+            <dl><dt>Đã mua</dt><dd>${vnd(bought)}</dd><dt>Còn phải mua</dt><dd>${vnd(est - bought)}</dd><dt>Đã có sẵn</dt><dd>${items.filter((i) => i.status === 'da-co').length} món</dd></dl>
+            ${over ? `<p class="small" style="margin:10px 0 0;color:#a3261b">Vượt ${vnd(est - plan.budget)}. Có thể bỏ món tùy chọn hoặc đổi quy cách nhỏ hơn.</p>` : ''}</div>
+          <div class="fcard"><h3>Còn thiếu (${missing.length})</h3>${missing.length ? `<ul class="missing-list">${missing.slice(0, 8).map((i) => `<li><span>${esc(i.name)}</span><a href="/marketplace?q=${encodeURIComponent(i.name)}">Tìm mua</a></li>`).join('')}</ul><a class="btn block" style="margin-top:12px" href="/marketplace">Đặt món còn thiếu</a>` : '<p class="small muted" style="margin:0">Đã chuẩn bị đủ tất cả các món.</p>'}</div>
+        </aside></div></div>`;
+    };
+    render();
+    const reload = async () => { items = await API.select('plan_items', { eq: { plan_id: plan.id }, order: 'sort' }); render(); };
+    const pid = plan.id;
+    el.onclick = async (e) => {
+      const t = e.target.closest('[data-tick]');
+      if (t) { const i = items.find((x) => String(x.id) === t.dataset.tick); i.status = NEXT_STATUS[i.status]; render(); await API.update('plan_items', { eq: { id: i.id } }, { status: i.status, checked_by: null }); return; }
+      const del = e.target.closest('[data-del-item]');
+      if (del) { await API.remove('plan_items', { eq: { id: del.dataset.delItem } }); toast('Đã xóa vật phẩm'); return reload(); }
+      const ed = e.target.closest('[data-edit-item]');
+      if (ed) {
+        const i = items.find((x) => String(x.id) === ed.dataset.editItem);
+        const { value, form } = await dialog('Sửa vật phẩm', `<div class="field"><label for="in">Tên</label><input id="in" name="name" required value="${esc(i.name)}"></div><div class="row"><div class="field"><label for="iq">Số lượng</label><input id="iq" name="qty" type="number" min="0" step="0.5" value="${i.qty}"></div><div class="field"><label for="ip">Chi phí thực tế (tổng)</label><input id="ip" name="price_actual" type="number" min="0" step="1000" value="${i.price_actual ?? ''}" placeholder="${priceOf(i)}"></div></div><div class="field"><label for="ia">Người phụ trách</label><input id="ia" name="assignee" value="${esc(i.assignee || '')}" placeholder="Ví dụ: Chị Ba"></div><div class="field"><label for="io">Ghi chú</label><input id="io" name="note" value="${esc(i.note || '')}"></div>`, [{ label: 'Hủy', value: null }, { label: 'Lưu', value: 'ok', primary: true }]);
+        if (value === 'ok') { const f = formData(form); await API.update('plan_items', { eq: { id: i.id } }, { name: f.name, qty: Number(f.qty), price_actual: f.price_actual === '' ? null : Number(f.price_actual), assignee: f.assignee || null, note: f.note || null }); toast('Đã lưu'); return reload(); }
+        return;
+      }
+      if (e.target.closest('[data-budget]')) {
+        const { value, form } = await dialog('Ngân sách', `<div class="field"><label for="bg">Ngân sách (đồng)</label><input id="bg" name="b" type="number" min="0" step="10000" value="${plan.budget || ''}"></div>`, [{ label: 'Hủy', value: null }, { label: 'Lưu', value: 'ok', primary: true }]);
+        if (value) { plan.budget = Number(formData(form).b) || null; await API.update('plans', { eq: { id: pid } }, { budget: plan.budget }); render(); }
+        return;
+      }
+      if (e.target.closest('[data-date]')) {
+        const { value, form } = await dialog('Ngày làm lễ', `<div class="field"><label for="dt">Ngày dương lịch</label><input id="dt" name="d" type="date" value="${plan.event_date || ''}"></div>`, [{ label: 'Hủy', value: null }, { label: 'Lưu', value: 'ok', primary: true }]);
+        if (value) { plan.event_date = formData(form).d || null; await API.update('plans', { eq: { id: pid } }, { event_date: plan.event_date }); render(); }
+        return;
+      }
+      if (e.target.closest('[data-share]')) {
+        let link = await API.one('share_links', { eq: { plan_id: pid, revoked: false } });
+        const { value, form } = await dialog('Chia sẻ checklist', `${link ? `<div class="field"><label for="lk">Link chia sẻ</label><input id="lk" readonly value="${location.origin}/chia-se/${link.token}"></div>` : '<p>Tạo link để anh chị em xem và tích món đã mua, không cần tài khoản.</p>'}<label class="check"><input type="checkbox" name="can_check" ${!link || link.can_check ? 'checked' : ''}> Cho phép tích món đã mua</label><label class="check"><input type="checkbox" name="show_budget" ${link?.show_budget ? 'checked' : ''}> Hiện ngân sách</label><label class="check"><input type="checkbox" name="hide_names" ${!link || link.hide_names ? 'checked' : ''}> Ẩn tên người đã khuất</label>`, link ? [{ label: 'Thu hồi link', value: 'revoke', danger: true }, { label: 'Sao chép link', value: 'copy', primary: true }] : [{ label: 'Hủy', value: null }, { label: 'Tạo link', value: 'create', primary: true }]);
+        const f = formData(form);
+        if (value === 'create') { const token = Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, '0')).join(''); [link] = await API.insert('share_links', { plan_id: pid, token, can_check: !!f.can_check, show_budget: !!f.show_budget, hide_names: !!f.hide_names }); await navigator.clipboard.writeText(`${location.origin}/chia-se/${link.token}`).catch(() => {}); toast('Đã tạo và sao chép link chia sẻ'); }
+        if (value === 'copy') { await API.update('share_links', { eq: { id: link.id } }, { can_check: !!f.can_check, show_budget: !!f.show_budget, hide_names: !!f.hide_names }); await navigator.clipboard.writeText(`${location.origin}/chia-se/${link.token}`).catch(() => {}); toast('Đã sao chép link'); }
+        if (value === 'revoke') { await API.update('share_links', { eq: { id: link.id } }, { revoked: true }); toast('Đã thu hồi link'); }
+        return;
+      }
+      if (e.target.closest('[data-more]')) {
+        const { value } = await dialog('Tùy chọn', '', [{ label: 'Nhân bản cho năm sau', value: 'dup' }, { label: 'Lưu làm mẫu', value: 'tpl' }, { label: plan.status === 'done' ? 'Mở lại' : 'Đánh dấu đã xong', value: 'done' }, { label: 'Xóa kế hoạch', value: 'del', danger: true }]);
+        if (value === 'dup') location.href = '/ke-hoach/' + (await duplicatePlan(pid, 'active', true));
+        if (value === 'tpl') { const nid = await duplicatePlan(pid, 'template'); toast('Đã lưu làm mẫu'); list = await API.select('plans', { eq: { user_id: uid }, order: '-created_at' }); render(); return nid; }
+        if (value === 'done') { plan.status = plan.status === 'done' ? 'active' : 'done'; await API.update('plans', { eq: { id: pid } }, { status: plan.status }); render(); }
+        if (value === 'del') { const c = await dialog('Xóa kế hoạch?', '<p>Toàn bộ checklist sẽ bị xóa, không thể khôi phục.</p>', [{ label: 'Giữ lại', value: null }, { label: 'Xóa vĩnh viễn', value: 'y', danger: true }]); if (c.value) { await API.remove('plans', { eq: { id: pid } }); location.href = '/ke-hoach'; } }
+      }
+    };
+    el.onsubmit = async (e) => {
+      if (!e.target.matches('[data-add-item]')) return;
+      e.preventDefault();
+      const name = $('#ni').value.trim();
+      const c = catalog.find((x) => x.name === name);
+      let price = null;
+      if (c) { const pr = await API.one('price_reference', { eq: { item_id: c.id, region: plan.region || 'nam' } }).catch(() => null); price = pr?.price_mid ?? null; }
+      await API.insert('plan_items', { plan_id: pid, item_id: c?.id || null, name, group_name: c?.group_name || 'Khác', unit: c?.unit || '', qty: Number($('#nq').value) || 1, unit_price: price, necessity: 'nen-co', status: 'can-mua', sort: items.length });
+      toast('Đã thêm vật phẩm');
+      reload();
+    };
+    el.addEventListener('focusout', async (e) => {
+      if (e.target.matches('[data-title]')) { const t = e.target.textContent.trim(); if (t && t !== plan.title) { plan.title = t; await API.update('plans', { eq: { id: pid } }, { title: t }); toast('Đã đổi tên'); } }
+      if (e.target.matches('[data-notes]')) { if (e.target.value !== (plan.notes || '')) { plan.notes = e.target.value; await API.update('plans', { eq: { id: pid } }, { notes: plan.notes }); toast('Đã lưu ghi chú'); } }
+    });
+  };
+
+  // ================= Bảng đơn hàng dùng chung cho người bán và quản trị =================
+  async function ordersBoard(el, { supplierId, admin }) {
+    const sups = await supplierMap();
+    let filter = qs('tt') || '';
+    let search = '';
+    let orders = [];
+    const load = async () => {
+      const q = { order: '-created_at' };
+      if (supplierId) q.eq = { supplier_id: supplierId };
+      orders = await API.select('orders', q);
+    };
+    const render = () => {
+      const counts = {};
+      orders.forEach((o) => (counts[o.status] = (counts[o.status] || 0) + 1));
+      const rows = orders.filter((o) => (!filter || o.status === filter) && (!search || `${o.code} ${o.customer_name} ${o.phone}`.toLowerCase().includes(search)));
+      $('[data-board]', el).innerHTML = `<div class="fchips" role="group" aria-label="Lọc theo trạng thái" style="margin-bottom:14px"><button class="fchip${filter ? '' : ' on'}" data-f="">Tất cả (${orders.length})</button>${Object.keys(ORDER_ST).map((k) => `<button class="fchip${filter === k ? ' on' : ''}" data-f="${k}">${ORDER_ST[k]} (${counts[k] || 0})</button>`).join('')}</div>
+        ${rows.length ? `<div class="table-scroll"><table class="f-table"><thead><tr><th>Mã đơn</th><th>Đặt lúc</th>${admin ? '<th>Nhà cung cấp</th>' : ''}<th>Khách hàng</th><th>Giao</th><th>Tổng</th><th>Trạng thái</th>${admin ? '<th>Email NCC</th>' : ''}</tr></thead><tbody>${rows.map((o) => `<tr class="click" data-order="${o.id}" tabindex="0"><td><strong>${esc(o.code)}</strong></td><td>${dt(o.created_at)}</td>${admin ? `<td>${esc(sups[o.supplier_id]?.name || '')}</td>` : ''}<td>${esc(o.customer_name)}<div class="small muted">${esc(o.phone)}</div></td><td>${esc(deliverText(o))}</td><td>${vnd(o.total)}</td><td>${ost(o.status)}</td>${admin ? `<td class="small">${o.notified_at ? 'Đã gửi' : '<span style="color:#a3261b">Chưa gửi</span>'}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<div class="empty-f"><h3>Không có đơn phù hợp</h3><p>Đơn mới từ khách sẽ hiện ở đây.</p></div>'}`;
+    };
+    el.innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px"><h2 style="margin:0">Đơn hàng</h2><div class="field" style="margin:0;min-width:260px"><label for="os" class="sr-only">Tìm đơn</label><input id="os" type="search" placeholder="Tìm mã đơn, tên hoặc số điện thoại" data-search></div></div><div data-board></div>`;
+    await load();
+    render();
+    const open = async (id) => {
+      const o = orders.find((x) => x.id === id);
+      const b = await orderBundle(o);
+      const nexts = admin ? Object.keys(ORDER_ST).filter((k) => k !== o.status) : [];
+      const body = orderDetailHtml(o, b, admin ? sups[o.supplier_id] : null) + (admin ? `<hr><div class="row"><div class="field"><label for="ns">Chuyển trạng thái</label><select id="ns" name="status">${nexts.map((k) => `<option value="${k}"${ORDER_FLOW[ORDER_FLOW.indexOf(o.status) + 1] === k ? ' selected' : ''}>${ORDER_ST[k]}</option>`).join('')}</select></div><div class="field" style="flex:2"><label for="nn">Ghi chú (khách và nhà cung cấp đều thấy)</label><input id="nn" name="note" placeholder="Ví dụ: shipper đang trên đường"></div></div>` : `<p class="small muted">Cần đổi trạng thái hoặc hủy đơn? Liên hệ ${esc('hotro@nghileviet.vn')} – quản trị viên sẽ cập nhật giúp bạn.</p>`);
+      const btns = admin ? [{ label: o.notified_at ? 'Gửi lại email NCC' : 'Gửi email NCC', value: 'mail' }, { label: 'Đóng', value: null }, { label: 'Cập nhật trạng thái', value: 'save', primary: true }] : [{ label: 'In đơn', value: 'print' }, { label: 'Đóng', value: null, primary: true }];
+      const { value, form } = await dialog(`Đơn ${o.code}`, body, btns);
+      if (value === 'print') window.print();
+      if (value === 'mail') {
+        const r = await post('/api/orders/notify', { order_ids: [o.id], token: await App.accessToken(), resend: true }).catch((x) => ({ error: x.message }));
+        const res = r.results && r.results[0];
+        toast(res && res.sent ? 'Đã gửi email cho nhà cung cấp' : `Chưa gửi được: ${res?.reason || r.error || (r.email_enabled === false ? 'chưa cấu hình RESEND_API_KEY' : 'lỗi')}`, 4500);
+        await load(); render();
+      }
+      if (value === 'save') {
+        const f = formData(form);
+        try { await API.rpc('admin_set_order_status', { p_order_id: o.id, p_status: f.status, p_note: f.note || null }); toast(`Đã chuyển sang “${ORDER_ST[f.status]}”`); await load(); render(); } catch (x) { toast(x.message, 4000); }
+      }
+    };
+    el.addEventListener('click', (e) => {
+      const f = e.target.closest('[data-f]');
+      if (f) { filter = f.dataset.f; render(); return; }
+      const tr = e.target.closest('[data-order]');
+      if (tr) open(tr.dataset.order);
+    });
+    el.addEventListener('keydown', (e) => { const tr = e.target.closest('[data-order]'); if (tr && e.key === 'Enter') open(tr.dataset.order); });
+    el.addEventListener('input', (e) => { if (e.target.matches('[data-search]')) { search = e.target.value.trim().toLowerCase(); render(); } });
+  }
+
+  // ================= Trung tâm người bán =================
+  async function mySupplier() {
+    return Auth.user ? API.one('suppliers', { eq: { owner_id: Auth.user.id } }).catch(() => null) : null;
+  }
+  const noShop = '<div class="empty-f"><h3>Tài khoản chưa gắn với cửa hàng nào</h3><p>Tài khoản nhà cung cấp do đội ngũ Nghi Lễ Việt tạo sau khi hợp tác. Nếu bạn là cửa hàng muốn tham gia, hãy gửi đăng ký.</p><a class="btn" href="/hop-tac">Đăng ký hợp tác</a></div>';
   Pages.seller = async () => {
     const el = app();
-    if (!Auth.user) return loginPrompt(el, 'Đăng nhập để quản lý gian hàng.');
+    if (!Auth.user) return loginPrompt(el, 'Đăng nhập bằng tài khoản nhà cung cấp được cấp để xem đơn hàng.');
     const s = await mySupplier();
-    if (!s) { el.innerHTML = '<div class="empty"><h3>Bạn chưa có gian hàng</h3><p>Đăng ký miễn phí để khách tìm thấy bạn khi chuẩn bị lễ.</p><a class="btn" href="/ban-hang/dang-ky">Đăng ký bán hàng</a></div>'; return; }
-    const [stats, products] = await Promise.all([API.rpc('seller_stats', { p_supplier_id: s.id }).catch(() => ({ leads_30d: 0, by_channel: {}, by_day: [] })), API.select('supplier_products', { eq: { supplier_id: s.id } })]);
-    const ST = { pending: ['pending', 'Chờ duyệt'], approved: ['verified', 'Đang hiển thị'], hidden: ['bad', 'Tạm ẩn'], rejected: ['bad', 'Bị từ chối'] };
-    const [cls, lbl] = ST[s.status] || ['', s.status];
-    const max = Math.max(1, ...stats.by_day.map((d) => d.n));
-    const noPhoto = products.filter((p) => !p.price_low).length;
-    const old = products.filter((p) => p.updated_at && daysBetween(new Date(p.updated_at), today()) > 60).length;
-    el.innerHTML = `<div class="section-head"><h1 style="margin:0">${esc(s.name)}</h1><span class="tag ${cls}">${lbl}</span></div>${s.review_note ? `<p class="note warn">Ghi chú từ quản trị: ${esc(s.review_note)}</p>` : ''}
-      <div class="grid g3" style="margin:16px 0"><div class="stat"><strong>${stats.leads_30d}</strong><span>Lượt liên hệ 30 ngày</span></div><div class="stat"><strong>${stats.by_channel.zalo || 0}</strong><span>Qua Zalo</span></div><div class="stat"><strong>${stats.by_channel.phone || 0}</strong><span>Gọi điện</span></div></div>
-      <div class="panel"><h3>Lượt liên hệ 30 ngày qua</h3>${(() => { const by = Object.fromEntries(stats.by_day.map((d) => [d.day, d.n])); const days = Array.from({ length: 30 }, (_, i) => { const d = new Date(today().getFullYear(), today().getMonth(), today().getDate() - 29 + i); return { d, n: by[isoDate(d)] || 0 }; }); return `<div class="bars" role="img" aria-label="Lượt liên hệ theo ngày trong 30 ngày qua">${days.map((x) => `<i class="${x.n ? '' : 'zero'}" title="${dateVN(x.d)}: ${x.n} lượt" style="height:${x.n ? Math.max(6, (x.n / max) * 100) : 2}%"></i>`).join('')}</div><div class="bars-axis"><span>${dateVN(days[0].d).slice(0, 5)}</span><span>Hôm nay</span></div>`; })()}</div>
-      <div class="panel" style="margin-top:16px"><h3>Việc cần làm</h3><ul>${s.status === 'pending' ? '<li>Gian hàng đang chờ xác minh – chúng tôi sẽ gọi cho bạn.</li>' : ''}${!products.length ? '<li><a href="/ban-hang/san-pham">Thêm sản phẩm đầu tiên</a></li>' : ''}${old ? `<li>${old} sản phẩm chưa cập nhật giá hơn 60 ngày.</li>` : ''}${noPhoto ? `<li>${noPhoto} sản phẩm chưa có giá.</li>` : ''}<li>Sắp đến mùa Tết – hãy cập nhật giá hoa, trái cây và giờ mở cửa dịp lễ.</li></ul></div>`;
+    if (!s) { el.innerHTML = noShop; return; }
+    const ov = await API.rpc('seller_overview', { p_supplier_id: s.id }).catch(() => ({ by_status: {} }));
+    const bs = ov.by_status || {};
+    el.innerHTML = `<p class="small muted" style="margin:0 0 12px">Cửa hàng: <strong>${esc(s.name)}</strong> · email nhận đơn ${esc(s.email || 'chưa có')}</p>
+      <div class="kpis"><div class="kpi hot"><span>Đơn mới cần xác nhận</span><strong>${bs.moi || 0}</strong></div><div class="kpi"><span>Đang xử lý</span><strong>${(bs.da_xac_nhan || 0) + (bs.dang_giao || 0)}</strong></div><div class="kpi"><span>Đơn 30 ngày</span><strong>${ov.orders_30d || 0}</strong></div><div class="kpi"><span>Doanh thu hoàn thành 30 ngày</span><strong>${vnd(ov.revenue_30d || 0)}</strong></div></div>
+      <div data-orders></div>`;
+    await ordersBoard($('[data-orders]', el), { supplierId: s.id });
   };
   Pages['seller-shop'] = async () => {
     const el = app();
     if (!Auth.user) return loginPrompt(el);
     const s = await mySupplier();
-    if (!s) return (location.href = '/ban-hang/dang-ky');
-    const oh = s.opening_hours || {};
-    el.innerHTML = `<h1>Gian hàng</h1><div class="split right"><form class="panel" data-shop>
-      <div class="field"><label for="n">Tên cửa hàng</label><input id="n" name="name" value="${esc(s.name)}" required><p class="hint">Đổi tên hoặc địa chỉ cần duyệt lại.</p></div>
-      <div class="field"><label for="d">Giới thiệu</label><textarea id="d" name="description" rows="3">${esc(s.description || '')}</textarea></div>
-      <div class="field"><label for="a">Địa chỉ</label><input id="a" name="address" value="${esc(s.address || '')}"></div>
-      <div class="row"><div class="field"><label for="p">Điện thoại</label><input id="p" name="phone" value="${esc(s.phone || '')}"></div><div class="field"><label for="z">Zalo</label><input id="z" name="zalo" value="${esc(s.zalo || '')}"></div></div>
-      <div class="row"><div class="field"><label for="h1">Giờ mở cửa T2–T7</label><input id="h1" name="mon_sat" value="${esc(oh.mon_sat || '')}"></div><div class="field"><label for="h2">Chủ nhật</label><input id="h2" name="sun" value="${esc(oh.sun || '')}"></div></div>
-      <div class="field"><label for="h3">Giờ đặc biệt dịp lễ</label><input id="h3" name="holiday" value="${esc(oh.holiday || '')}" placeholder="Ví dụ: Mở từ 5:30 ngày Rằm, mùng Một"></div>
-      <div class="field"><label for="dl">Khu vực và phí giao hàng</label><input id="dl" name="delivery_area" value="${esc(s.delivery_area || '')}"></div>
-      <button class="btn" type="submit">Lưu thay đổi</button></form>
-      <aside><p class="small muted">Xem trước như khách sẽ thấy</p><article class="card"><h3>${esc(s.name)}</h3><p>${esc(s.type || '')}, ${esc(s.district || '')}, ${esc(s.province || '')}</p><p class="small muted">Giao hàng: ${esc(s.delivery_area || 'Liên hệ')}</p>${s.status === 'approved' ? `<a href="/nha-cung-cap/${s.slug}" target="_blank">Mở trang công khai</a>` : '<span class="tag pending">Chưa hiển thị công khai</span>'}</article></aside></div>`;
-    el.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const f = formData(e.target);
-      await API.update('suppliers', { eq: { id: s.id } }, { name: f.name, description: f.description, address: f.address, phone: f.phone, zalo: f.zalo, delivery_area: f.delivery_area, opening_hours: { mon_sat: f.mon_sat, sun: f.sun, holiday: f.holiday } });
-      toast('Đã lưu gian hàng');
-    });
-  };
-  Pages['seller-products'] = async () => {
-    const el = app();
-    if (!Auth.user) return loginPrompt(el);
-    const s = await mySupplier();
-    if (!s) return (location.href = '/ban-hang/dang-ky');
-    const catalog = await API.select('offering_items', { order: 'name' });
-    let products = await API.select('supplier_products', { eq: { supplier_id: s.id }, order: 'id' });
-    const ST = { pending: ['pending', 'Chờ duyệt'], approved: ['verified', 'Đã duyệt'], rejected: ['bad', 'Từ chối'] };
-    const render = () => {
-      el.innerHTML = `<div class="section-head"><h1 style="margin:0">Sản phẩm</h1><button class="btn" data-new>+ Thêm sản phẩm</button></div>
-      ${products.length ? `<div class="table-scroll"><table class="data"><thead><tr><th>Sản phẩm</th><th>Giá</th><th>Còn hàng</th><th>Trạng thái</th><th>Cập nhật</th><th></th></tr></thead><tbody>${products.map((p) => `<tr><td><strong>${esc(p.name)}</strong><div class="small muted">${p.kind === 'tray' ? 'Mâm trọn gói' : p.kind === 'service' ? 'Dịch vụ' : esc(catalog.find((c) => c.id === p.item_id)?.name || '')}</div></td><td><input class="price-in" type="number" step="1000" value="${p.price_low ?? ''}" data-price="${p.id}" aria-label="Giá ${esc(p.name)}" style="width:120px;min-height:34px"></td><td><label class="check"><input type="checkbox" data-stock="${p.id}"${p.in_stock ? ' checked' : ''}> ${p.in_stock ? 'Còn' : 'Hết'}</label></td><td><span class="tag ${ST[p.status][0]}">${ST[p.status][1]}</span></td><td class="small${p.updated_at && daysBetween(new Date(p.updated_at), today()) > 60 ? '" style="color:var(--bad)' : ''}">${dateVN(p.updated_at)}</td><td><button class="linkish small" data-edit="${p.id}">Sửa</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty"><h3>Chưa có sản phẩm</h3><p>Thêm món bạn bán, gắn với lễ vật chuẩn để khách tìm thấy khi còn thiếu món đó.</p></div>'}`;
-    };
-    render();
-    const edit = async (p = {}) => {
-      const { value, form } = await dialog(p.id ? 'Sửa sản phẩm' : 'Thêm sản phẩm', `<div class="field"><label for="k">Loại</label><select id="k" name="kind"><option value="item">Lễ vật lẻ</option><option value="tray"${p.kind === 'tray' ? ' selected' : ''}>Mâm cúng trọn gói</option><option value="service"${p.kind === 'service' ? ' selected' : ''}>Dịch vụ</option></select></div>
-        <div class="field"><label for="it">Lễ vật chuẩn tương ứng</label><select id="it" name="item_id"><option value="">Không gắn (mâm/dịch vụ)</option>${catalog.map((c) => `<option value="${c.id}"${p.item_id === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select><p class="hint">Gắn đúng món để sản phẩm hiện ra khi khách còn thiếu món này.</p></div>
-        <div class="field"><label for="nm">Tên hiển thị</label><input id="nm" name="name" required value="${esc(p.name || '')}"></div>
-        <div class="field"><label for="img">Ảnh sản phẩm (đường link, không bắt buộc)</label><input id="img" name="image_url" type="url" placeholder="https://…" value="${esc(p.image_url || '')}"><p class="hint">Ảnh vuông, chụp thật món bạn bán. Để trống sẽ hiện hình minh họa theo nhóm.</p></div>
-        <div class="row"><div class="field"><label for="pl">Giá từ (đồng)</label><input id="pl" name="price_low" type="number" step="1000" required value="${p.price_low ?? ''}"></div><div class="field"><label for="ph">Giá đến</label><input id="ph" name="price_high" type="number" step="1000" value="${p.price_high ?? ''}"></div><div class="field"><label for="u">Đơn vị</label><input id="u" name="unit" value="${esc(p.unit || '')}"></div></div>
-        <div class="field"><label for="cp">Thành phần (với mâm cúng)</label><textarea id="cp" name="components" rows="2">${esc(p.components || '')}</textarea></div>
-        <div class="row"><div class="field"><label for="sv">Phù hợp số người</label><input id="sv" name="serves" type="number" value="${p.serves ?? ''}"></div><div class="field"><label for="di">Chay/mặn</label><select id="di" name="diet"><option value="">Không áp dụng</option><option value="man"${p.diet === 'man' ? ' selected' : ''}>Mặn</option><option value="chay"${p.diet === 'chay' ? ' selected' : ''}>Chay</option></select></div></div>`, [...(p.id ? [{ label: 'Xóa', value: 'del', danger: true }] : []), { label: 'Hủy', value: null }, { label: 'Lưu', value: 'ok', primary: true }]);
-      if (value === 'del') { await API.remove('supplier_products', { eq: { id: p.id } }); }
-      if (value === 'ok') {
-        const f = formData(form);
-        const row = { kind: f.kind, item_id: f.item_id ? Number(f.item_id) : null, name: f.name, price_low: Number(f.price_low), price_high: f.price_high ? Number(f.price_high) : null, unit: f.unit, components: f.components || null, serves: f.serves ? Number(f.serves) : null, diet: f.diet || null, image_url: /^https:\/\//.test(f.image_url || '') ? f.image_url : null, updated_at: new Date().toISOString() };
-        if (p.id) await API.update('supplier_products', { eq: { id: p.id } }, row); else await API.insert('supplier_products', { ...row, supplier_id: s.id, status: 'pending', in_stock: true });
-        toast(p.id ? 'Đã lưu' : 'Đã thêm, chờ duyệt');
-      }
-      products = await API.select('supplier_products', { eq: { supplier_id: s.id }, order: 'id' });
-      render();
-    };
-    el.addEventListener('click', (e) => { if (e.target.closest('[data-new]')) edit(); const ed = e.target.closest('[data-edit]'); if (ed) edit(products.find((p) => String(p.id) === ed.dataset.edit)); });
-    el.addEventListener('change', async (e) => {
-      const st = e.target.closest('[data-stock]');
-      if (st) { await API.update('supplier_products', { eq: { id: st.dataset.stock } }, { in_stock: st.checked }); toast(st.checked ? 'Đã bật còn hàng' : 'Đã đánh dấu tạm hết'); }
-      const pr = e.target.closest('[data-price]');
-      if (pr) { await API.update('supplier_products', { eq: { id: pr.dataset.price } }, { price_low: Number(pr.value), updated_at: new Date().toISOString() }); toast('Đã cập nhật giá'); }
-    });
+    if (!s) { el.innerHTML = noShop; return; }
+    const prods = await API.select('supplier_products', { eq: { supplier_id: s.id }, order: 'name' }).catch(() => []);
+    const branches = Array.isArray(s.branches) ? s.branches : [];
+    el.innerHTML = `<div class="fcard"><div class="section-head" style="margin-bottom:10px"><h3 style="margin:0">${esc(s.name)}</h3><span class="s-status${s.verified ? ' ok' : ''}">${s.verified ? 'Đã xác minh' : 'Chưa xác minh'}</span></div>
+        <dl class="kv"><dt>Email nhận đơn</dt><dd>${esc(s.email || '—')}</dd><dt>Điện thoại</dt><dd>${esc(s.phone || '—')}</dd><dt>Người liên hệ</dt><dd>${esc(s.contact_name || '—')}</dd><dt>Khu vực giao</dt><dd>${esc(s.delivery_area || s.province || '—')}</dd><dt>Địa chỉ chính</dt><dd>${esc(s.address || '—')}</dd></dl>
+        ${branches.length ? `<h4 style="margin:16px 0 6px">Chi nhánh</h4>${branches.map((b) => `<div class="branch"><strong>${esc(b.name || '')}</strong><div class="small">${esc(b.address || '')}${b.phone ? ` · ${esc(b.phone)}` : ''}</div></div>`).join('')}` : ''}
+        <p class="note-f" style="margin:16px 0 0">Thông tin và sản phẩm do quản trị viên ${esc('Nghi Lễ Việt')} cập nhật. Muốn sửa giá, thêm món hay đổi email nhận đơn, gửi yêu cầu về <a href="mailto:hotro@nghileviet.vn">hotro@nghileviet.vn</a>.</p>
+        <a class="btn light small" style="margin-top:12px" href="/nha-cung-cap/${esc(s.slug)}">Xem trang cửa hàng công khai</a></div>
+      <h3 style="margin:24px 0 10px">Sản phẩm đang bán (${prods.length})</h3>
+      ${prods.length ? `<div class="table-scroll"><table class="f-table"><thead><tr><th>Sản phẩm</th><th>Quy cách &amp; giá</th><th>Trạng thái</th></tr></thead><tbody>${prods.map((p) => `<tr><td><a href="/san-pham/${esc(p.slug)}"><strong>${esc(p.name)}</strong></a><div class="small muted">${esc(p.unit || '')}</div></td><td class="small">${(p.options && p.options.length ? p.options : [{ name: 'Tiêu chuẩn', price: p.price_low }]).map((o) => `${esc(o.name)}: ${vnd(o.price)}`).join('<br>')}</td><td>${p.status === 'approved' ? (p.in_stock ? 'Đang bán' : 'Tạm hết') : 'Ẩn'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Chưa có sản phẩm. Quản trị viên sẽ đăng sản phẩm theo thông tin bạn gửi.</p>'}`;
   };
 
-  // ================= 27–32. Quản trị =================
+  // ================= Quản trị =================
   function guardEditor(el, admin) {
     if (!Auth.user) { loginPrompt(el, 'Trang dành cho đội vận hành.'); return false; }
-    if (admin ? !Auth.isAdmin() : !Auth.isEditor()) { el.innerHTML = '<div class="empty"><h3>Bạn không có quyền truy cập</h3><p>Trang này dành cho biên tập viên và quản trị viên.</p></div>'; return false; }
+    if (admin ? !Auth.isAdmin() : !Auth.isEditor()) { el.innerHTML = '<div class="empty-f"><h3>Bạn không có quyền truy cập</h3><p>Trang này dành cho biên tập viên và quản trị viên.</p></div>'; return false; }
     return true;
   }
+  const refreshCache = () => post('/api/cache/refresh', {}).catch(() => null);
   Pages.admin = async () => {
     const el = app();
     if (!guardEditor(el)) return;
     const o = await API.rpc('admin_overview');
-    const tiers = o.queries_by_tier || {};
-    const total = Object.values(tiers).reduce((a, b) => a + Number(b), 0) || 0;
-    const free = (Number(tiers[0] || 0) + Number(tiers[1] || 0) + Number(tiers[2] || 0));
-    const funnel = [['Kế hoạch đã tạo', o.plans], ['Kế hoạch có ngày', o.plans_with_date], ['Lượt liên hệ cửa hàng', o.leads_30d]];
-    const fmax = Math.max(1, ...funnel.map((f) => f[1]));
-    el.innerHTML = `<h1>Tổng quan</h1>
-      <div class="grid g4"><div class="stat"><strong>${o.users}</strong><span>Người dùng</span></div><div class="stat"><strong>${o.events}</strong><span>Sự kiện lịch</span></div><div class="stat"><strong>${o.queries_30d}</strong><span>Câu hỏi AI 30 ngày</span></div><div class="stat"><strong>${total ? Math.round((free / total) * 100) : 0}%</strong><span>Câu hỏi không tốn AI (tầng 0–2)</span></div></div>
-      <div class="grid g2" style="margin-top:16px"><div class="panel"><h3>Phễu chính</h3><div class="funnel">${funnel.map(([t, n]) => `<div><span>${t}</span><b style="width:${(n / fmax) * 100}%"></b><span>${n}</span></div>`).join('')}</div></div>
-      <div class="panel"><h3>Chi phí AI 30 ngày</h3><p class="bignum">${new Intl.NumberFormat('vi-VN').format(o.tokens_30d)} token</p><p class="small">Theo tầng: ${[0, 1, 2, 3].map((t) => `tầng ${t}: ${tiers[t] || 0}`).join(', ')}. Tầng 3 mới gọi mô hình (nếu đã cấu hình Gemini).</p></div></div>
-      <div class="panel" style="margin-top:16px"><h3>Cần xử lý</h3><ul><li><a href="/admin/ai">${o.pending_ai} câu trả lời AI chờ duyệt</a></li><li><a href="/admin/nha-cung-cap">${o.pending_suppliers} cửa hàng chờ xác minh</a></li><li><a href="/admin/nguoi-dung">${o.open_reports} báo cáo nội dung chưa xem</a></li><li>Sắp đến mùa Tết: <a href="/admin/le-vat">cập nhật bảng giá hoa, trái cây</a></li></ul></div>`;
+    const recent = await API.select('orders', { order: '-created_at', limit: 6 }).catch(() => []);
+    const sups = await supplierMap();
+    el.innerHTML = `<h1 style="margin-top:0">Tổng quan</h1>
+      <div class="kpis"><div class="kpi hot"><span>Đơn mới chờ xác nhận</span><strong>${o.orders_new}</strong></div><div class="kpi"><span>Đơn đang xử lý</span><strong>${o.orders_active}</strong></div><div class="kpi"><span>Đơn 30 ngày</span><strong>${o.orders_30d}</strong></div><div class="kpi"><span>Doanh thu hoàn thành 30 ngày</span><strong>${vnd(o.revenue_30d)}</strong></div>
+        <div class="kpi"><span>Người dùng</span><strong>${o.users}</strong></div><div class="kpi"><span>Nhà cung cấp hoạt động</span><strong>${o.suppliers}</strong></div><div class="kpi"><span>Sản phẩm đang bán</span><strong>${o.products}</strong></div><div class="kpi"><span>Kế hoạch đã tạo</span><strong>${o.plans}</strong></div></div>
+      <div class="grid2" style="align-items:start"><div class="fcard"><div class="section-head" style="margin-bottom:10px"><h3 style="margin:0">Đơn gần đây</h3><a class="small" href="/admin/don-hang">Tất cả đơn</a></div>${recent.length ? recent.map((r) => `<div class="cl-row"><div><strong>${esc(r.code)}</strong><div class="sub">${esc(sups[r.supplier_id]?.name || '')} · ${vnd(r.total)}</div></div>${ost(r.status)}</div>`).join('') : '<p class="muted small">Chưa có đơn.</p>'}</div>
+        <div class="fcard"><h3>Cần xử lý</h3><ul style="margin:0;padding-left:18px;line-height:2"><li><a href="/admin/don-hang?tt=moi">${o.orders_new} đơn mới chưa xác nhận</a></li><li><a href="/admin/hop-tac">${o.partner_new} yêu cầu hợp tác mới</a></li><li><a href="/admin/nguoi-dung">${o.open_reports} báo cáo nội dung chưa xem</a></li><li><a href="/admin/le-vat">Cập nhật bảng giá tham khảo trước mùa lễ</a></li></ul></div></div>`;
   };
+  Pages['admin-orders'] = async () => {
+    const el = app();
+    if (!guardEditor(el, true)) return;
+    await ordersBoard(el, { admin: true });
+  };
+
+  // ---------- Sản phẩm: quản trị viên đăng thay nhà cung cấp ----------
+  const lines = (s) => String(s || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const pairs = (s) => lines(s).map((l) => l.split('|').map((x) => x.trim()));
+  Pages['admin-products'] = async () => {
+    const el = app();
+    if (!guardEditor(el, true)) return;
+    const { categories = [] } = pageData();
+    const catName = Object.fromEntries(categories.map(([k, t]) => [k, t]));
+    let fSup = qs('ncc') || '';
+    let fq = '';
+    const render = async () => {
+      const [sups, prods] = await Promise.all([API.select('suppliers', { order: 'name' }), API.select('supplier_products', { order: '-id' })]);
+      const supById = Object.fromEntries(sups.map((s) => [s.id, s]));
+      const rows = prods.filter((p) => (!fSup || String(p.supplier_id) === fSup) && (!fq || p.name.toLowerCase().includes(fq)));
+      el.innerHTML = `<div class="section-head"><h1 style="margin:0">Sản phẩm</h1><button class="btn" data-new>Thêm sản phẩm</button></div>
+        <p class="small muted" style="margin-top:0">Nhà cung cấp gửi thông tin sản phẩm, quản trị viên đăng lên và chọn nhà cung cấp. Khi khách đặt, đơn tự gửi về email của nhà cung cấp đó.</p>
+        <div class="row" style="margin-bottom:12px"><div class="field" style="margin:0"><label for="fs">Nhà cung cấp</label><select id="fs" data-fsup><option value="">Tất cả</option>${sups.map((s) => `<option value="${s.id}"${String(s.id) === fSup ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div><div class="field" style="margin:0;flex:1"><label for="fq">Tìm</label><input id="fq" type="search" value="${esc(fq)}" data-fq placeholder="Tên sản phẩm"></div></div>
+        <div class="table-scroll"><table class="f-table"><thead><tr><th>Sản phẩm</th><th>Nhà cung cấp</th><th>Danh mục</th><th>Giá từ</th><th>Trạng thái</th><th></th></tr></thead><tbody>${rows.map((p) => `<tr><td><div style="display:flex;gap:10px;align-items:center">${p.images && p.images[0] ? `<img src="${esc(p.images[0])}" alt="" style="width:48px;height:36px;object-fit:cover;border-radius:6px">` : ''}<div><strong>${esc(p.name)}</strong><div class="small muted">/${esc(p.slug || '')}</div></div></div></td><td>${esc(supById[p.supplier_id]?.name || '—')}<div class="small muted">ID ${p.supplier_id}</div></td><td>${esc(catName[p.category] || p.category || '')}</td><td>${vnd(p.price_low)}</td><td>${p.status === 'approved' ? (p.in_stock ? 'Đang bán' : 'Tạm hết') : p.status === 'pending' ? 'Nháp' : 'Ẩn'}${p.featured ? ' · Nổi bật' : ''}</td><td style="white-space:nowrap"><button class="linkish small" data-edit="${p.id}">Sửa</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Không có sản phẩm.</td></tr>'}</tbody></table></div>`;
+      el.dataset.sups = JSON.stringify(sups.map((s) => ({ id: s.id, name: s.name })));
+      el._prods = prods;
+    };
+    const editor = async (p = {}) => {
+      const sups = JSON.parse(el.dataset.sups || '[]');
+      const opts = (p.options || []).map((o) => `${o.name} | ${o.price}`).join('\n');
+      const specs = (p.specs || []).map((o) => `${o.label} | ${o.value}`).join('\n');
+      const body = `<div class="wide-form"></div><div class="row"><div class="field" style="flex:2"><label for="ap-name">Tên sản phẩm</label><input id="ap-name" name="name" required value="${esc(p.name || '')}"></div><div class="field"><label for="ap-slug">Đường dẫn (slug)</label><input id="ap-slug" name="slug" value="${esc(p.slug || '')}" placeholder="tự tạo từ tên"></div></div>
+        <div class="row"><div class="field" style="flex:2"><label for="ap-sup">Thuộc nhà cung cấp</label><select id="ap-sup" name="supplier_id" required><option value="">Chọn nhà cung cấp</option>${sups.map((s) => `<option value="${s.id}"${s.id === p.supplier_id ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select><p class="hint">Mã nhà cung cấp được lưu ẩn cùng sản phẩm; đơn đặt sẽ gửi về email của họ.</p></div><div class="field"><label for="ap-cat">Danh mục</label><select id="ap-cat" name="category">${categories.map(([k, t]) => `<option value="${k}"${p.category === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div></div>
+        <div class="row"><div class="field"><label for="ap-kind">Loại</label><select id="ap-kind" name="kind">${[['item', 'Vật phẩm'], ['tray', 'Mâm cúng'], ['service', 'Dịch vụ']].map(([k, t]) => `<option value="${k}"${(p.kind || 'item') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div><div class="field"><label for="ap-unit">Đơn vị</label><input id="ap-unit" name="unit" value="${esc(p.unit || '')}" placeholder="mâm, bó, kg…"></div><div class="field"><label for="ap-serves">Phục vụ (người)</label><input id="ap-serves" name="serves" type="number" min="0" value="${p.serves ?? ''}"></div><div class="field"><label for="ap-diet">Chay / mặn</label><select id="ap-diet" name="diet"><option value="">Không áp dụng</option><option value="man"${p.diet === 'man' ? ' selected' : ''}>Mặn</option><option value="chay"${p.diet === 'chay' ? ' selected' : ''}>Chay</option></select></div></div>
+        <div class="field"><label for="ap-opts">Quy cách và giá (mỗi dòng: tên | giá)</label><textarea id="ap-opts" name="options" rows="3" placeholder="Tiêu chuẩn | 850000&#10;Cao cấp | 1250000">${esc(opts)}</textarea><p class="hint">Giá thấp nhất được dùng làm “giá từ”. Để trống nếu chỉ có một giá – điền ở ô bên dưới.</p></div>
+        <div class="row"><div class="field"><label for="ap-pl">Giá từ (đồng)</label><input id="ap-pl" name="price_low" type="number" min="0" step="1000" value="${p.price_low ?? ''}"></div><div class="field"><label for="ap-ph">Giá đến (đồng)</label><input id="ap-ph" name="price_high" type="number" min="0" step="1000" value="${p.price_high ?? ''}"></div></div>
+        <div class="field"><label for="ap-img">Ảnh (mỗi dòng một đường dẫn)</label><textarea id="ap-img" name="images" rows="2" placeholder="/img/sp-mam-cung.jpg hoặc https://…">${esc((p.images || []).join('\n'))}</textarea><div class="img-preview" data-imgs>${(p.images || []).map((u) => `<img src="${esc(u)}" alt="">`).join('')}</div></div>
+        <div class="field"><label for="ap-desc">Mô tả</label><textarea id="ap-desc" name="description" rows="3">${esc(p.description || '')}</textarea></div>
+        <div class="field"><label for="ap-comp">Thành phần</label><input id="ap-comp" name="components" value="${esc(p.components || '')}"></div>
+        <div class="field"><label for="ap-specs">Thông tin chi tiết (mỗi dòng: nhãn | nội dung)</label><textarea id="ap-specs" name="specs" rows="3" placeholder="Xuất xứ | Đà Lạt&#10;Bảo quản | Nơi thoáng mát">${esc(specs)}</textarea></div>
+        <div class="row"><div class="field"><label for="ap-st">Trạng thái</label><select id="ap-st" name="status"><option value="approved"${(p.status || 'approved') === 'approved' ? ' selected' : ''}>Đang bán (hiện công khai)</option><option value="pending"${p.status === 'pending' ? ' selected' : ''}>Nháp</option><option value="rejected"${p.status === 'rejected' ? ' selected' : ''}>Ẩn</option></select></div><label class="check" style="align-self:center"><input type="checkbox" name="in_stock"${p.in_stock !== false ? ' checked' : ''}> Còn hàng</label><label class="check" style="align-self:center"><input type="checkbox" name="featured"${p.featured ? ' checked' : ''}> Nổi bật trên trang chủ</label></div>
+        <p class="form-error small" role="alert" hidden></p>`;
+      const dlgP = dialog(p.id ? 'Sửa sản phẩm' : 'Thêm sản phẩm', body, [...(p.id ? [{ label: 'Xóa', value: 'del', danger: true }] : []), { label: 'Hủy', value: null }, { label: 'Lưu sản phẩm', value: 'save', primary: true }]);
+      const dlg = $$('dialog').pop();
+      $('#ap-img', dlg).addEventListener('input', (e) => { $('[data-imgs]', dlg).innerHTML = lines(e.target.value).map((u) => `<img src="${esc(u)}" alt="">`).join(''); });
+      const { value, form } = await dlgP;
+      if (value === 'del') {
+        const c = await dialog('Xóa sản phẩm?', `<p>“${esc(p.name)}” sẽ bị xóa khỏi Marketplace. Đơn cũ vẫn giữ thông tin.</p>`, [{ label: 'Giữ lại', value: null }, { label: 'Xóa', value: 'y', danger: true }]);
+        if (c.value) { await API.remove('supplier_products', { eq: { id: p.id } }); await refreshCache(); toast('Đã xóa sản phẩm'); render(); }
+        return;
+      }
+      if (value !== 'save') return;
+      const f = formData(form);
+      const options = pairs(f.options).filter((x) => x[0] && Number(x[1]) > 0).map(([name, price]) => ({ name, price: Number(price) }));
+      const priceLow = options.length ? Math.min(...options.map((o) => o.price)) : Number(f.price_low) || null;
+      if (!f.supplier_id || !f.name.trim() || !priceLow) { toast('Cần tên, nhà cung cấp và ít nhất một giá', 4000); return editor({ ...p, ...f, supplier_id: Number(f.supplier_id) || null, options, images: lines(f.images) }); }
+      const row = {
+        name: f.name.trim(), slug: f.slug.trim() || slugify(f.name), supplier_id: Number(f.supplier_id), category: f.category, kind: f.kind, unit: f.unit || null,
+        serves: f.serves ? Number(f.serves) : null, diet: f.diet || null, options, price_low: priceLow,
+        price_high: options.length ? Math.max(...options.map((o) => o.price)) : Number(f.price_high) || priceLow,
+        images: lines(f.images), description: f.description || null, components: f.components || null,
+        specs: pairs(f.specs).filter((x) => x[0] && x[1]).map(([label, value]) => ({ label, value })),
+        status: f.status, in_stock: !!f.in_stock, featured: !!f.featured, updated_at: new Date().toISOString(),
+      };
+      try {
+        if (p.id) await API.update('supplier_products', { eq: { id: p.id } }, row); else await API.insert('supplier_products', row);
+        await refreshCache();
+        toast('Đã lưu sản phẩm');
+        render();
+      } catch (x) { toast(/duplicate|unique/i.test(x.message) ? 'Đường dẫn (slug) đã có, hãy đổi tên khác' : x.message, 4500); }
+    };
+    await render();
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('[data-new]')) return editor({ supplier_id: fSup ? Number(fSup) : null });
+      const ed = e.target.closest('[data-edit]');
+      if (ed) editor(el._prods.find((x) => String(x.id) === ed.dataset.edit));
+    });
+    el.addEventListener('change', (e) => { if (e.target.matches('[data-fsup]')) { fSup = e.target.value; render(); } });
+    el.addEventListener('keydown', (e) => { if (e.target.matches('[data-fq]') && e.key === 'Enter') { fq = e.target.value.trim().toLowerCase(); render(); } });
+  };
+
+  // ---------- Nhà cung cấp ----------
+  const branchesText = (b) => (Array.isArray(b) ? b : []).map((x) => [x.name, x.address, x.phone].filter(Boolean).join(' | ')).join('\n');
+  const parseBranches = (s) => pairs(s).map(([name, address, phone]) => ({ name: name || '', address: address || '', phone: phone || '' })).filter((b) => b.name || b.address);
+  async function supplierEditor(s = {}) {
+    const body = `<div class="wide-form"></div><div class="row"><div class="field" style="flex:2"><label for="as-name">Tên cửa hàng</label><input id="as-name" name="name" required value="${esc(s.name || '')}"></div><div class="field"><label for="as-slug">Slug</label><input id="as-slug" name="slug" value="${esc(s.slug || '')}" placeholder="tự tạo"></div></div>
+      <div class="row"><div class="field"><label for="as-email">Email nhận đơn</label><input id="as-email" name="email" type="email" required value="${esc(s.email || '')}"></div><div class="field"><label for="as-phone">Điện thoại</label><input id="as-phone" name="phone" value="${esc(s.phone || '')}"></div><div class="field"><label for="as-zalo">Zalo</label><input id="as-zalo" name="zalo" value="${esc(s.zalo || '')}"></div></div>
+      <div class="row"><div class="field"><label for="as-ct">Người liên hệ</label><input id="as-ct" name="contact_name" value="${esc(s.contact_name || '')}"></div><div class="field"><label for="as-type">Loại hình</label><input id="as-type" name="type" value="${esc(s.type || '')}" placeholder="Cửa hàng mâm cúng…"></div><div class="field"><label for="as-prov">Tỉnh / thành</label><input id="as-prov" name="province" value="${esc(s.province || '')}"></div></div>
+      <div class="field"><label for="as-addr">Địa chỉ chính</label><input id="as-addr" name="address" value="${esc(s.address || '')}"></div>
+      <div class="field"><label for="as-br">Chi nhánh (mỗi dòng: tên | địa chỉ | điện thoại)</label><textarea id="as-br" name="branches" rows="3">${esc(branchesText(s.branches))}</textarea></div>
+      <div class="row"><div class="field"><label for="as-area">Khu vực giao</label><input id="as-area" name="delivery_area" value="${esc(s.delivery_area || '')}"></div><div class="field"><label for="as-hours">Giờ mở cửa</label><input id="as-hours" name="hours" value="${esc((s.opening_hours && s.opening_hours.text) || '')}" placeholder="7:00 – 20:00 hằng ngày"></div></div>
+      <div class="field"><label for="as-desc">Giới thiệu</label><textarea id="as-desc" name="description" rows="2">${esc(s.description || '')}</textarea></div>
+      <div class="row"><div class="field"><label for="as-logo">Logo (URL)</label><input id="as-logo" name="logo_url" value="${esc(s.logo_url || '')}"></div><div class="field"><label for="as-cover">Ảnh bìa (URL)</label><input id="as-cover" name="cover_url" value="${esc(s.cover_url || '')}"></div></div>
+      <div class="row"><div class="field"><label for="as-st">Trạng thái</label><select id="as-st" name="status">${[['approved', 'Đang hoạt động'], ['pending', 'Chờ duyệt'], ['hidden', 'Tạm ẩn'], ['rejected', 'Từ chối']].map(([k, t]) => `<option value="${k}"${(s.status || 'approved') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div><label class="check" style="align-self:center"><input type="checkbox" name="verified"${s.verified ? ' checked' : ''}> Đã xác minh</label></div>`;
+    const { value, form } = await dialog(s.id ? 'Sửa nhà cung cấp' : 'Thêm nhà cung cấp', body, [{ label: 'Hủy', value: null }, { label: 'Lưu', value: 'save', primary: true }]);
+    if (value !== 'save') return null;
+    const f = formData(form);
+    if (!f.name.trim() || !/^\S+@\S+\.\S+$/.test(f.email)) { toast('Cần tên cửa hàng và email nhận đơn hợp lệ', 4000); return supplierEditor({ ...s, ...f, branches: parseBranches(f.branches) }); }
+    const row = { name: f.name.trim(), slug: f.slug.trim() || slugify(f.name), email: f.email.trim().toLowerCase(), phone: f.phone || null, zalo: f.zalo || null, contact_name: f.contact_name || null, type: f.type || null, province: f.province || null, address: f.address || null, branches: parseBranches(f.branches), delivery_area: f.delivery_area || null, opening_hours: f.hours ? { text: f.hours } : {}, description: f.description || null, logo_url: f.logo_url || null, cover_url: f.cover_url || null, status: f.status, verified: !!f.verified, verified_at: f.verified ? s.verified_at || new Date().toISOString() : null, updated_at: new Date().toISOString() };
+    try {
+      const saved = s.id ? await API.update('suppliers', { eq: { id: s.id } }, row) : await API.insert('suppliers', row);
+      await refreshCache();
+      toast('Đã lưu nhà cung cấp');
+      return saved[0];
+    } catch (x) { toast(/duplicate|unique/i.test(x.message) ? 'Slug đã có, hãy đổi' : x.message, 4500); return null; }
+  }
+  async function accountDialog(s) {
+    const { value, form } = await dialog(`Tạo tài khoản cho ${s.name}`, `<p class="small">Nhà cung cấp dùng tài khoản này để đăng nhập xem đơn hàng của mình. Gửi email và mật khẩu cho họ qua kênh riêng; nhắc họ đổi mật khẩu sau lần đăng nhập đầu.</p><div class="field"><label for="ac-email">Email đăng nhập</label><input id="ac-email" name="email" type="email" required value="${esc(s.email || '')}"></div><div class="field"><label for="ac-name">Tên người dùng</label><input id="ac-name" name="full_name" value="${esc(s.contact_name || s.name)}"></div><div class="field"><label for="ac-pw">Mật khẩu tạm</label><input id="ac-pw" name="password" type="text" minlength="8" required value="${Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('')}-${Math.floor(1000 + Math.random() * 9000)}"><p class="hint">Ít nhất 8 ký tự.</p></div>`, [{ label: 'Hủy', value: null }, { label: 'Tạo tài khoản', value: 'ok', primary: true }]);
+    if (!value) return;
+    const f = formData(form);
+    try {
+      await API.rpc('admin_create_account', { p_email: f.email, p_password: f.password, p_full_name: f.full_name || null, p_role: 'seller', p_supplier_id: s.id });
+      await dialog('Đã tạo tài khoản', `<p>Tài khoản <strong>${esc(f.email)}</strong> đã gắn với <strong>${esc(s.name)}</strong>.</p><p class="small">Mật khẩu tạm chỉ hiển thị lần này – hãy sao chép và gửi cho nhà cung cấp:</p><div class="field"><input readonly value="${esc(f.password)}" onclick="this.select()"></div>`, [{ label: 'Xong', value: null, primary: true }]);
+    } catch (x) { toast(x.message, 4500); }
+  }
+  async function resetPasswordDialog(s) {
+    const { value, form } = await dialog('Đặt lại mật khẩu', `<p class="small">Đặt mật khẩu mới cho tài khoản quản lý ${esc(s.name)}.</p><div class="field"><label for="rp-pw">Mật khẩu mới</label><input id="rp-pw" name="pw" type="text" minlength="8" required></div>`, [{ label: 'Hủy', value: null }, { label: 'Đặt lại', value: 'ok', primary: true }]);
+    if (!value) return;
+    const pw = formData(form).pw;
+    if (pw.length < 8) return toast('Mật khẩu cần ít nhất 8 ký tự', 4000);
+    try { await API.rpc('admin_set_password', { p_user_id: s.owner_id, p_password: pw }); toast('Đã đặt lại mật khẩu'); } catch (x) { toast(x.message, 4500); }
+  }
+  Pages['admin-suppliers'] = async () => {
+    const el = app();
+    if (!guardEditor(el, true)) return;
+    let list = [];
+    const render = async () => {
+      list = await API.select('suppliers', { order: 'name' });
+      const counts = {};
+      (await API.select('supplier_products', { select: 'id,supplier_id' }).catch(() => [])).forEach((p) => (counts[p.supplier_id] = (counts[p.supplier_id] || 0) + 1));
+      const ST = { approved: 'Hoạt động', pending: 'Chờ duyệt', hidden: 'Tạm ẩn', rejected: 'Từ chối' };
+      el.innerHTML = `<div class="section-head"><h1 style="margin:0">Nhà cung cấp</h1><button class="btn" data-new>Thêm nhà cung cấp</button></div>
+        <div class="table-scroll"><table class="f-table"><thead><tr><th>Cửa hàng</th><th>Liên hệ</th><th>Chi nhánh</th><th>Sản phẩm</th><th>Tài khoản</th><th>Trạng thái</th><th></th></tr></thead><tbody>${list.map((s) => `<tr><td><strong>${esc(s.name)}</strong><div class="small muted">ID ${s.id} · ${esc(s.province || '')}</div></td><td class="small">${esc(s.email || '—')}<br>${esc(s.phone || '')}</td><td>${(s.branches || []).length}</td><td><a href="/admin/san-pham?ncc=${s.id}">${counts[s.id] || 0}</a></td><td class="small">${s.owner_id ? 'Đã có <button class="linkish small" data-reset="' + s.id + '">Đặt lại mật khẩu</button>' : `<button class="btn small soft" data-account="${s.id}">Tạo tài khoản</button>`}</td><td>${ST[s.status] || s.status}${s.verified ? ' · <span class="s-status ok">Xác minh</span>' : ''}</td><td><button class="linkish small" data-edit="${s.id}">Sửa</button></td></tr>`).join('')}</tbody></table></div>`;
+    };
+    await render();
+    el.addEventListener('click', async (e) => {
+      const find = (id) => list.find((x) => String(x.id) === id);
+      if (e.target.closest('[data-new]')) { const s = await supplierEditor({}); if (s) { await render(); if (!s.owner_id) accountDialog(s); } return; }
+      const ed = e.target.closest('[data-edit]');
+      if (ed) { if (await supplierEditor(find(ed.dataset.edit))) render(); return; }
+      const ac = e.target.closest('[data-account]');
+      if (ac) { await accountDialog(find(ac.dataset.account)); return render(); }
+      const rs = e.target.closest('[data-reset]');
+      if (rs) resetPasswordDialog(find(rs.dataset.reset));
+    });
+  };
+
+  // ---------- Yêu cầu hợp tác ----------
+  Pages['admin-partners'] = async () => {
+    const el = app();
+    if (!guardEditor(el, true)) return;
+    const ST = { moi: 'Mới', da_lien_he: 'Đã liên hệ', da_tao: 'Đã tạo nhà cung cấp', tu_choi: 'Từ chối' };
+    let list = [];
+    const render = async () => {
+      list = await API.select('partner_requests', { order: '-created_at' });
+      el.innerHTML = `<h1 style="margin-top:0">Yêu cầu hợp tác</h1><p class="small muted">Cửa hàng gửi thông tin từ trang <a href="/hop-tac">Hợp tác</a>. Sau khi xác minh, tạo nhà cung cấp và tài khoản cho họ.</p>
+        ${list.length ? list.map((r) => `<div class="fcard" style="margin-bottom:12px"><div class="section-head" style="margin-bottom:8px"><div><h3 style="margin:0">${esc(r.business_name)}</h3><span class="small muted">${dt(r.created_at)} · ${esc(r.province || '')}</span></div><select data-st="${r.id}" aria-label="Trạng thái yêu cầu">${Object.entries(ST).map(([k, t]) => `<option value="${k}"${r.status === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+          <dl class="kv"><dt>Liên hệ</dt><dd>${esc(r.contact_name || '—')} · <a href="mailto:${esc(r.email)}">${esc(r.email)}</a> · <a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></dd>${r.branches ? `<dt>Chi nhánh</dt><dd style="white-space:pre-line">${esc(r.branches)}</dd>` : ''}${(r.categories || []).length ? `<dt>Nhóm hàng</dt><dd>${r.categories.map(esc).join(', ')}</dd>` : ''}${r.message ? `<dt>Giới thiệu</dt><dd>${esc(r.message)}</dd>` : ''}</dl>
+          <div style="margin-top:10px">${r.supplier_id ? `<a class="btn small light" href="/admin/nha-cung-cap">Xem nhà cung cấp #${r.supplier_id}</a>` : `<button class="btn small" data-make="${r.id}">Tạo nhà cung cấp từ yêu cầu</button>`}</div></div>`).join('') : '<div class="empty-f"><h3>Chưa có yêu cầu</h3><p>Yêu cầu hợp tác mới sẽ hiện ở đây.</p></div>'}`;
+    };
+    await render();
+    el.addEventListener('change', async (e) => { const s = e.target.closest('[data-st]'); if (s) { await API.update('partner_requests', { eq: { id: s.dataset.st } }, { status: s.value }); toast('Đã cập nhật'); } });
+    el.addEventListener('click', async (e) => {
+      const mk = e.target.closest('[data-make]');
+      if (!mk) return;
+      const r = list.find((x) => String(x.id) === mk.dataset.make);
+      const branches = lines(r.branches).map((l) => { const [name, address, phone] = l.split(/\s*[|,–-]\s*/); return { name: name || '', address: address || l, phone: phone || '' }; });
+      const s = await supplierEditor({ name: r.business_name, email: r.email, phone: r.phone, contact_name: r.contact_name, province: r.province, branches, description: r.message, status: 'approved' });
+      if (!s) return;
+      await API.update('partner_requests', { eq: { id: r.id } }, { status: 'da_tao', supplier_id: s.id });
+      await render();
+      accountDialog(s);
+    });
+  };
+
   Pages['admin-content'] = async () => {
     const el = app();
     if (!guardEditor(el)) return;
@@ -759,14 +1019,13 @@
     const ST = { draft: 'Nháp', review: 'Chờ duyệt', published: 'Đã xuất bản' };
     const render = async () => {
       const list = await API.select(tab, { order: 'id' });
-      el.innerHTML = `<div class="section-head"><h1 style="margin:0">Nội dung</h1><button class="btn quiet" data-rebuild>Cập nhật kho kiến thức cho trợ lý AI</button></div>
+      el.innerHTML = `<div class="section-head"><h1 style="margin:0">Nội dung nghi lễ</h1></div>
         <div class="tabs">${[['rituals', 'Nghi lễ'], ['prayers', 'Văn khấn'], ['articles', 'Bài viết']].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
         <div class="table-scroll"><table class="data"><thead><tr><th>Tên</th><th>Trạng thái</th><th>Cập nhật</th><th></th></tr></thead><tbody>${list.map((r) => `<tr><td><strong>${esc(r.name || r.title)}</strong><div class="small muted">${esc(r.category || r.occasion || '')}</div></td><td><select data-status="${r.id}" aria-label="Trạng thái">${Object.entries(ST).map(([k, t]) => `<option value="${k}"${r.status === k ? ' selected' : ''}>${t}</option>`).join('')}</select></td><td class="small">${dateVN(r.updated_at)}</td><td><button class="linkish small" data-edit="${r.id}">Sửa</button></td></tr>`).join('')}</tbody></table></div>
         <p class="hint">Quy trình: Nháp → Chờ duyệt (đã kiểm nguồn) → Đã xuất bản. Sau khi sửa nội dung đã xuất bản, bấm “Cập nhật kho kiến thức” để trợ lý dùng bản mới; câu trả lời AI dựa trên đoạn cũ sẽ tự chuyển sang “cần duyệt lại”.</p>`;
       el.onclick = async (e) => {
         const t = e.target.closest('[data-tab]');
         if (t) { tab = t.dataset.tab; return render(); }
-        if (e.target.closest('[data-rebuild]')) { const r = await API.rpc('rebuild_knowledge'); toast(`Đã cập nhật: ${r.changed} đoạn thay đổi, ${r.stale} câu trả lời cần duyệt lại`); }
         const ed = e.target.closest('[data-edit]');
         if (ed) { const r = list.find((x) => String(x.id) === ed.dataset.edit); await (tab === 'rituals' ? editRitual(r) : editSimple(tab, r)); render(); }
       };
@@ -810,7 +1069,7 @@
     await API.update('ritual_variants', { eq: { id: v.id } }, { steps: f.steps.split('\n').map((s) => s.trim()).filter(Boolean) });
     for (const x of vi) await API.update('variant_items', { eq: { id: x.id } }, { necessity: f['need_' + x.id], qty: Number(f['qty_' + x.id]), qty_mode: f['tray_' + x.id] ? 'per_tray' : 'fixed' });
     if (f.add_item) await API.insert('variant_items', { variant_id: v.id, item_id: Number(f.add_item), necessity: 'nen-co', qty: 1, qty_mode: 'fixed', priority: vi.length + 1 });
-    toast('Đã lưu nghi lễ. Nhớ cập nhật kho kiến thức cho trợ lý.');
+    toast('Đã lưu nghi lễ'); post('/api/cache/refresh', {}).catch(() => null);
   }
   Pages['admin-items'] = async () => {
     const el = app();
@@ -860,92 +1119,6 @@
         toast('Đã thêm lễ vật');
         location.reload();
       }
-    });
-  };
-  Pages['admin-suppliers'] = async () => {
-    const el = app();
-    if (!guardEditor(el, true)) return;
-    let tab = 'pending';
-    const CHECKS = [['phone', 'Đã gọi điện xác nhận'], ['address', 'Địa chỉ khớp bản đồ'], ['price', 'Giá hợp lý so với thị trường'], ['photo', 'Ảnh thật của cửa hàng']];
-    const render = async () => {
-      const [sups, prods] = await Promise.all([API.select('suppliers', { order: '-created_at' }), API.select('supplier_products', { eq: { status: 'pending' } })]);
-      const list = tab === 'products' ? [] : sups.filter((s) => s.status === tab);
-      el.innerHTML = `<h1>Duyệt cửa hàng</h1><div class="tabs">${[['pending', 'Chờ duyệt'], ['approved', 'Đang hiển thị'], ['hidden', 'Tạm ẩn'], ['rejected', 'Từ chối'], ['products', 'Sản phẩm chờ duyệt']].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${t} (${k === 'products' ? prods.length : sups.filter((s) => s.status === k).length})</button>`).join('')}</div>
-      ${tab === 'products' ? (prods.length ? `<table class="data"><thead><tr><th>Sản phẩm</th><th>Cửa hàng</th><th>Giá</th><th></th></tr></thead><tbody>${prods.map((p) => `<tr><td><strong>${esc(p.name)}</strong><div class="small">${esc(p.components || '')}</div></td><td>${esc(sups.find((s) => s.id === p.supplier_id)?.name || '')}</td><td>${vnd(p.price_low)}</td><td><button class="btn small" data-prod="${p.id}" data-st="approved">Duyệt</button> <button class="btn small danger" data-prod="${p.id}" data-st="rejected">Từ chối</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty"><p>Không có sản phẩm chờ duyệt.</p></div>')
-        : list.length ? list.map((s) => `<article class="panel" style="margin-bottom:12px"><div class="section-head" style="margin:0"><h3 style="margin:0">${esc(s.name)}</h3><span class="small muted">Đăng ký ${dateVN(s.created_at)}</span></div><p class="small">${esc(s.type || '')}, ${esc(s.address || '')}, ${esc(s.district || '')}, ${esc(s.province || '')}. Điện thoại ${esc(s.phone || '')}. Giao: ${esc(s.delivery_area || '')}</p>${s.storefront_photo_url ? `<p class="small"><a href="${esc(s.storefront_photo_url)}" target="_blank" rel="noopener">Ảnh mặt tiền</a></p>` : ''}${s.lat ? `<p class="small"><a href="https://www.google.com/maps?q=${s.lat},${s.lng}" target="_blank" rel="noopener">Xem vị trí</a></p>` : ''}
-          <form data-review="${s.id}"><div class="chips">${CHECKS.map(([k, t]) => `<label class="chip"><input type="checkbox" name="c_${k}"${(s.verify_checklist || {})[k] ? ' checked' : ''}> ${t}</label>`).join('')}</div><div class="field" style="margin-top:10px"><label for="rn${s.id}">Ghi chú gửi người bán</label><input id="rn${s.id}" name="note" value="${esc(s.review_note || '')}"></div>
-          <div class="row"><button class="btn small" name="act" value="approved">Duyệt và xác minh</button><button class="btn small quiet" name="act" value="pending">Yêu cầu bổ sung</button><button class="btn small quiet" name="act" value="hidden">Tạm ẩn</button><button class="btn small danger" name="act" value="rejected">Từ chối</button></div></form></article>`).join('') : '<div class="empty"><p>Không có cửa hàng nào.</p></div>'}`;
-    };
-    render();
-    el.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-tab]');
-      if (t) { tab = t.dataset.tab; return render(); }
-      const p = e.target.closest('[data-prod]');
-      if (p) { await API.update('supplier_products', { eq: { id: p.dataset.prod } }, { status: p.dataset.st }); toast('Đã cập nhật'); render(); }
-    });
-    el.addEventListener('submit', async (e) => {
-      const f = e.target.closest('[data-review]');
-      if (!f) return;
-      e.preventDefault();
-      const d = formData(f);
-      const act = e.submitter.value;
-      const checklist = Object.fromEntries(CHECKS.map(([k]) => [k, !!d['c_' + k]]));
-      const patch = { status: act, review_note: d.note || null, verify_checklist: checklist };
-      if (act === 'approved') { patch.verified = Object.values(checklist).filter(Boolean).length >= 2; patch.verified_at = patch.verified ? new Date().toISOString() : null; }
-      const [sup] = await API.update('suppliers', { eq: { id: f.dataset.review } }, patch);
-      // Duyệt gian hàng thì chủ gian hàng (đang là người dùng thường) được nâng lên vai trò "người bán"
-      if (act === 'approved' && sup?.owner_id) await API.update('profiles', { eq: { id: sup.owner_id, role: 'user' } }, { role: 'seller' }).catch(() => null);
-      toast(act === 'approved' ? (patch.verified ? 'Đã duyệt và gắn huy hiệu xác minh' : 'Đã duyệt (chưa đủ mục để gắn huy hiệu xác minh)') : 'Đã cập nhật');
-      render();
-    });
-  };
-  Pages['admin-ai'] = async () => {
-    const el = app();
-    if (!guardEditor(el)) return;
-    let tab = 'queue';
-    const render = async () => {
-      if (tab === 'eval') return renderEval();
-      const all = await API.select('ai_answers', { order: '-hit_count' });
-      const list = tab === 'queue' ? all.filter((a) => ['pending', 'stale'].includes(a.status)) : tab === 'flagged' ? all.filter((a) => a.not_helpful > 0 && a.status !== 'rejected') : all.filter((a) => a.status === 'approved');
-      el.innerHTML = `<h1>Duyệt trả lời AI</h1><div class="tabs">${[['queue', `Chờ duyệt (${all.filter((a) => ['pending', 'stale'].includes(a.status)).length})`], ['flagged', 'Bị báo chưa đúng'], ['approved', 'Đã duyệt'], ['eval', 'Bộ kiểm thử']].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
-        <p class="hint">Sắp theo số lần được dùng lại – câu phổ biến nên duyệt trước. Câu trả lời đã duyệt được hiện với nhãn “đã kiểm duyệt” cho các câu hỏi tương tự.</p>
-        ${list.length ? list.map((a) => `<article class="panel" style="margin-bottom:12px"><div class="section-head" style="margin:0 0 6px"><h3 style="margin:0">${esc(a.question)}</h3><span>${a.status === 'stale' ? '<span class="tag bad">Nguồn đã thay đổi</span> ' : ''}${a.no_source ? '<span class="tag bad">Chưa có nguồn</span> ' : ''}<span class="tag">Dùng lại ${a.hit_count} lần</span> <span class="tag">Hữu ích ${a.helpful} / Chưa đúng ${a.not_helpful}</span></span></div>
-          <p class="small muted">Khóa: ${esc(a.cache_key)}. Nguồn sinh: ${esc(a.provider || '')}. ${dateVN(a.created_at)}</p>
-          <form data-ans="${a.id}"><div class="field"><label for="at${a.id}">Câu trả lời</label><textarea id="at${a.id}" name="text" rows="4">${esc((a.answer?.blocks || []).map((b) => b.text || (b.items || []).join('\n')).join('\n'))}</textarea></div>
-          <p class="small">Nguồn: ${(a.sources || []).map((s) => `<a href="${esc(s.url)}" target="_blank">${esc(s.title)}</a>`).join('; ') || 'không có'}</p>
-          <div class="row"><button class="btn small" name="act" value="approved">${a.status === 'approved' ? 'Lưu' : 'Duyệt'}</button><button class="btn small danger" name="act" value="rejected">Loại bỏ</button></div></form></article>`).join('') : '<div class="empty"><p>Không có câu trả lời nào ở mục này.</p></div>'}`;
-    };
-    const renderEval = async () => {
-      const cases = await API.select('ai_eval_cases', { order: 'id' });
-      el.innerHTML = `<h1>Duyệt trả lời AI</h1><div class="tabs">${[['queue', 'Chờ duyệt'], ['flagged', 'Bị báo chưa đúng'], ['approved', 'Đã duyệt'], ['eval', 'Bộ kiểm thử']].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
-        <div class="section-head"><p class="hint" style="margin:0">Chạy lại sau mỗi lần đổi nội dung, prompt hoặc mô hình để biết chất lượng có giảm không.</p><div class="row"><button class="btn small quiet" data-add-case>+ Câu hỏi</button><button class="btn small" data-run>Chạy kiểm thử</button></div></div>
-        <table class="data"><thead><tr><th>Câu hỏi</th><th>Từ khóa mong đợi</th><th>Kết quả gần nhất</th></tr></thead><tbody>${cases.map((c) => `<tr><td>${esc(c.question)}</td><td class="small">${(c.expected_keywords || []).map(esc).join(', ')}</td><td class="small">${c.last_result ? `<span class="tag ${c.last_result.pass ? 'verified' : 'bad'}">${c.last_result.pass ? 'Đạt' : 'Chưa đạt'}</span> tầng ${c.last_result.tier}, ${dateVN(c.last_run_at)}` : 'Chưa chạy'}</td></tr>`).join('')}</tbody></table>`;
-    };
-    render();
-    el.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-tab]');
-      if (t) { tab = t.dataset.tab; return render(); }
-      if (e.target.closest('[data-run]')) {
-        const cases = await API.select('ai_eval_cases', { order: 'id' });
-        const { results } = await post('/api/ask/eval', { cases });
-        for (const r of results) await API.update('ai_eval_cases', { eq: { id: r.id } }, { last_result: r, last_run_at: new Date().toISOString() });
-        toast(`Đạt ${results.filter((r) => r.pass).length}/${results.length} câu`);
-        renderEval();
-      }
-      if (e.target.closest('[data-add-case]')) {
-        const { value, form } = await dialog('Thêm câu hỏi kiểm thử', '<div class="field"><label for="q">Câu hỏi</label><input id="q" name="q" required></div><div class="field"><label for="k">Từ khóa phải có trong câu trả lời</label><input id="k" name="k" required placeholder="Ngăn cách bằng dấu phẩy"></div>', [{ label: 'Hủy', value: null }, { label: 'Thêm', value: 'ok', primary: true }]);
-        if (value) { const f = formData(form); await API.insert('ai_eval_cases', { question: f.q, expected_keywords: f.k.split(',').map((s) => s.trim()).filter(Boolean) }); renderEval(); }
-      }
-    });
-    el.addEventListener('submit', async (e) => {
-      const f = e.target.closest('[data-ans]');
-      if (!f) return;
-      e.preventDefault();
-      const act = e.submitter.value;
-      const text = formData(f).text;
-      await API.update('ai_answers', { eq: { id: f.dataset.ans } }, { status: act, answer: { blocks: [{ type: 'text', text }] }, answer_text: text, reviewed_by: Auth.user.id, reviewed_at: new Date().toISOString(), no_source: act === 'approved' ? false : undefined });
-      toast(act === 'approved' ? 'Đã duyệt' : 'Đã loại bỏ');
-      render();
     });
   };
   Pages['admin-users'] = async () => {
