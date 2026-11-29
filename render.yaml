@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: nghi-le-viet
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: "echo 'Khong can build'"
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ASK_LIMIT_PER_DAY
+        value: "30"
