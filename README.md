@@ -23,11 +23,15 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
 1. URL và khóa anon của project đã điền sẵn trong `.env.example` (khóa anon là khóa công khai, được RLS bảo vệ).
 2. Đặt biến môi trường `SUPABASE_URL`, `SUPABASE_ANON_KEY` (xem `.env.example`).
 3. Authentication → URL Configuration: đặt **Site URL** là địa chỉ web trên Render; thêm `https://<ten-web>.onrender.com/**` vào Redirect URLs. Bật Google provider nếu muốn đăng nhập Google.
-4. Đăng nhập một lần trên web, rồi vào SQL Editor để tự cấp quyền quản trị:
+4. Cấp quyền quản trị: chạy trong SQL Editor (trước hoặc sau khi đăng nhập lần đầu đều được):
    ```sql
+   -- gán sẵn: lần đầu đăng nhập bằng email này sẽ thành admin
+   insert into public.role_invites (email, role) values ('email-cua-ban@gmail.com', 'admin');
+   -- nếu đã đăng nhập rồi thì đổi trực tiếp
    update public.profiles set role = 'admin' where email = 'email-cua-ban@gmail.com';
    ```
-5. Toàn bộ migration `001` → `008` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
+   Người bán không cần gán: đăng ký gian hàng ở `/ban-hang/dang-ky`, admin duyệt ở `/admin/nha-cung-cap` thì tài khoản tự lên vai trò người bán.
+5. Toàn bộ migration `001` → `009` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
 
 **Kiểm tra bảo mật (Supabase Advisors):** chỉ còn cảnh báo về các hàm RPC *cố ý* mở cho khách (tìm kiến thức, bộ nhớ đệm trả lời AI, góp ý, báo lỗi nội dung, ghi lượt liên hệ, xem/cập nhật danh sách chia sẻ bằng mã) – mỗi hàm tự kiểm tra đầu vào. Các hàm trigger và hàm quản trị đã bị thu quyền gọi từ khách.
 

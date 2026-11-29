@@ -108,7 +108,7 @@ main { flex: 1 0 auto; }
 label { display: block; font-weight: 500; margin-bottom: 6px; font-size: 0.95rem; }
 .field { margin-bottom: 16px; }
 .hint { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
-input:not([type]), input[type=text], input[type=email], input[type=number], input[type=tel], input[type=url], input[type=date], input[type=search], select, textarea {
+input:not([type]), input[type=text], input[type=email], input[type=password], input[type=number], input[type=tel], input[type=url], input[type=date], input[type=search], select, textarea {
   width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--white); color: var(--ink); font: 1rem/1.5 var(--sans);
 }
 textarea { resize: vertical; }
@@ -116,7 +116,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--c
 .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
 .row > .field { flex: 1 1 160px; }
 .check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
-.check input { width: 18px; height: 18px; accent-color: var(--copper); }
+.check input { width: 18px; height: 18px; }
+input[type=checkbox], input[type=radio] { accent-color: var(--copper); }
 
 /* ---------- Chip ---------- */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -266,12 +267,12 @@ details.fold summary { cursor: pointer; font-weight: 600; color: var(--copper); 
 .cal-side-top { display: flex; align-items: center; }
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--white); }
 .cal .dow { padding: 8px; text-align: center; font-size: 0.8rem; color: var(--muted); background: var(--paper); border-bottom: 1px solid var(--line); }
-.cal button.day { position: relative; min-height: 96px; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--white); text-align: left; padding: 6px 8px; cursor: pointer; font-family: var(--sans); color: var(--ink); display: flex; flex-direction: column; align-items: stretch; gap: 1px; min-width: 0; }
+.cal button.day { position: relative; min-height: 96px; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--white); text-align: left; padding: 12px 8px 8px; cursor: pointer; font-family: var(--sans); color: var(--ink); display: flex; flex-direction: column; align-items: stretch; gap: 1px; min-width: 0; }
 .cal button.day:nth-of-type(7n) { border-right: 0; }
 .cal button.day:hover { filter: brightness(0.97); }
 .cal .day-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.cal .d { font-size: 1.1rem; font-weight: 600; }
-.cal .l { font-size: 0.75rem; color: var(--muted); display: block; }
+.cal .d { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-left: -5px; border-radius: 50%; font-size: 1.1rem; font-weight: 600; line-height: 1; }
+.cal .l { font-size: 0.75rem; color: var(--muted); display: block; margin-top: 4px; width: 32px; margin-left: -5px; text-align: center; white-space: nowrap; }
 .cal .l.key { color: var(--copper-dark); font-weight: 600; }
 .cal .other { color: rgba(63, 24, 9, 0.35); }
 .cal .other .label { opacity: 0.6; }
@@ -285,14 +286,16 @@ details.fold summary { cursor: pointer; font-weight: 600; color: var(--copper); 
 .cal .label.gov { color: #a3261b; }
 .cal .label.fam { color: var(--copper); }
 .cal .label.more { color: var(--muted); font-weight: 400; }
-.cal .today .d { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: -3px 0 0 -5px; border: 2px solid var(--copper); border-radius: 50%; color: var(--copper) !important; }
+.cal .today .d { background: var(--copper); color: #fff !important; }
 .cal-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 4px; align-items: center; color: var(--ink-2); }
 .cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .cal-legend .sw { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line-strong); }
-.sw.sys { background: #fbf0d2; } .sw.gov { background: #fbe2da; } .sw.fam { background: #f8e8dc; } .sw.today { background: var(--white); border: 2px solid var(--copper); border-radius: 5px; }
+.sw.sys { background: #fbf0d2; } .sw.gov { background: #fbe2da; } .sw.fam { background: #f8e8dc; } .sw.today { background: var(--copper); border: 0; border-radius: 50%; }
 .event-row .date.gov strong { color: #a3261b; }
 @media (max-width: 640px) {
-  .cal button.day { min-height: 58px; padding: 4px; }
+  .cal button.day { min-height: 58px; padding: 6px 4px 4px; }
+  .cal .d { width: 26px; height: 26px; margin-left: -2px; }
+  .cal .l { width: 26px; margin-left: -2px; }
   .cal .label,   .cal .d { font-size: 0.95rem; }
 
   .mp-btn { font-size: 1.3rem; }
@@ -332,7 +335,7 @@ details.fold summary { cursor: pointer; font-weight: 600; color: var(--copper); 
 .side-nav { display: flex; flex-direction: column; gap: 2px; }
 .side-nav a { padding: 9px 12px; border-radius: var(--r-sm); text-decoration: none; color: var(--ink-2); }
 .side-nav a:hover { background: var(--paper-2); }
-.side-nav a[aria-current='page'] { background: var(--ink); color: var(--paper); }
+.side-nav a[aria-current='page'] { background: var(--ink); color: #fff; font-weight: 600; }
 .side-nav .head { font-family: var(--serif); font-weight: 600; padding: 4px 12px 10px; color: var(--ink); }
 @media (max-width: 860px) { .app-shell { grid-template-columns: 1fr; } .side-nav { flex-direction: row; overflow-x: auto; } .side-nav .head { display: none; } .side-nav a { white-space: nowrap; } }
 table.data { width: 100%; border-collapse: collapse; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; font-size: 0.92rem; }
@@ -491,3 +494,5 @@ dialog .dlg-foot { padding: 0 22px 20px; display: flex; gap: 10px; justify-conte
 @media (max-width: 1040px) { .notif-panel { position: fixed; left: 12px; right: 12px; top: 72px; width: auto; } }
 .remind-set { border: 0; padding: 0; margin-left: 0; margin-right: 0; }
 .remind-set legend { font-weight: 500; font-size: 0.95rem; margin-bottom: 6px; padding: 0; }
+
+.form-error { color: #a3261b; margin: 8px 0 0; }

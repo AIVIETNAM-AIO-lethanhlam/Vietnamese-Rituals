@@ -92,6 +92,11 @@
       const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + (next || '/so-tay') } });
       if (error) throw new Error(error.message);
     },
+    async signInPassword(email, password) {
+      if (!sb) throw new Error('Chế độ demo không dùng mật khẩu.');
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw new Error(/invalid login/i.test(error.message) ? 'Email hoặc mật khẩu chưa đúng.' : error.message);
+    },
     async signInGoogle(next) {
       const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + (next || '/so-tay') } });
       if (error) throw new Error(error.message);

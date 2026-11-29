@@ -188,7 +188,7 @@
           <div class="chips"><label class="chip"><input type="checkbox" data-show="sys"${show.sys ? ' checked' : ''}> Lễ phong tục</label><label class="chip"><input type="checkbox" data-show="gov"${show.gov ? ' checked' : ''}> Ngày nghỉ lễ</label><label class="chip"><input type="checkbox" data-show="monthly"${show.monthly ? ' checked' : ''}> Mùng Một & Rằm</label><label class="chip"><input type="checkbox" data-show="fam"${show.fam ? ' checked' : ''}> Gia đình</label></div>
           <div class="cal-side-top"><button class="btn small" data-new>+ Thêm sự kiện</button></div>
           <div><div class="cal">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((x) => `<div class="dow">${x}</div>`).join('')}${cells.join('')}</div>
-            <div class="cal-legend small"><span><i class="sw gov"></i>Ngày nghỉ lễ do Nhà nước quy định</span><span><i class="sw sys"></i>Lễ theo phong tục</span><span><i class="sw fam"></i>Sự kiện gia đình</span><span><i class="sw today"></i>Hôm nay (khung viền)</span><span class="muted">Số nhỏ là ngày âm lịch.</span></div>
+            <div class="cal-legend small"><span><i class="sw gov"></i>Ngày nghỉ lễ do Nhà nước quy định</span><span><i class="sw sys"></i>Lễ theo phong tục</span><span><i class="sw fam"></i>Sự kiện gia đình</span><span><i class="sw today"></i>Hôm nay</span><span class="muted">Số nhỏ là ngày âm lịch.</span></div>
             <p class="small muted">Ngày nghỉ Tết và ngày nghỉ liền kề Quốc khánh cụ thể do Bộ Nội vụ công bố hằng năm.</p></div>
           <aside><div class="panel"><h3>Sắp tới</h3>${upcoming.length ? upcoming.map((u) => `<div class="event-row"><div class="date ${u.kind}"><strong>${u.d.getDate()}</strong><span>th ${u.d.getMonth() + 1}</span></div><div class="body"><strong>${esc(u.name)}</strong><div class="small muted">${WEEKDAY[u.d.getDay()]}, ${lunarText(u.d)}, ${daysBetween(today(), u.d) === 0 ? 'hôm nay' : `còn ${daysBetween(today(), u.d)} ngày`}</div>${u.kind === 'fam' ? `<button class="linkish small" data-edit="${u.ev.id}">Sửa</button> <a class="small" href="/tim-kiem?loai=${(allRituals.find((r) => r.id === u.ev.ritual_id) || {}).slug || 'cung-gio'}">Chuẩn bị</a>` : u.kind === 'sys' ? `<a class="small" href="/tim-kiem?loai=${u.slug}">Chuẩn bị</a>` : '<span class="small muted">Ngày nghỉ lễ</span>'}</div></div>`).join('') : '<p class="muted">Không có sự kiện trong 90 ngày tới.</p>'}</div>
           ${Auth.user ? `<div class="panel" style="margin-top:12px"><h3>Đồng bộ lịch</h3><p class="small">Tải file lịch (.ics) để thêm các ngày giỗ vào Google Calendar hoặc lịch điện thoại, đã tính sẵn ngày dương 3 năm tới.</p><button class="btn small quiet" data-ics>Tải file lịch</button></div>` : `<div class="panel tint" style="margin-top:12px"><h3>Lưu ngày giỗ của gia đình</h3><p class="small">Đăng nhập để thêm ngày giỗ theo âm lịch và nhận lời nhắc.</p><a class="btn small" href="/dang-nhap?next=/lich">Đăng nhập</a></div>`}
@@ -298,15 +298,27 @@
       return;
     }
     el.innerHTML = `<div class="split right" style="padding:40px 0"><div class="narrow">
-      <h1>Đăng nhập hoặc tạo tài khoản</h1><p class="muted">Không cần mật khẩu. Chúng tôi gửi đường dẫn đăng nhập qua email.</p>
+      <h1>Đăng nhập hoặc tạo tài khoản</h1><p class="muted">Đăng nhập bằng mật khẩu, hoặc nhận đường dẫn đăng nhập qua email (không cần mật khẩu).</p>
       ${window.App.CFG.demo ? '<div class="panel"><p>Bản chạy thử dùng tài khoản demo có sẵn dữ liệu mẫu.</p><button class="btn" data-demo-in>Vào bằng tài khoản demo</button></div>' : `
-      <div class="panel"><button class="btn quiet" style="width:100%" data-google>Tiếp tục với Google</button>
+      <div class="panel">
+      <form data-password><div class="field"><label for="pw-em">Email</label><input id="pw-em" type="email" required autocomplete="username" placeholder="ban@email.com"></div><div class="field"><label for="pw">Mật khẩu</label><input id="pw" type="password" required autocomplete="current-password" minlength="6"></div><button class="btn" style="width:100%" type="submit">Đăng nhập</button><p class="form-error small" role="alert" hidden></p></form>
       <p class="small muted" style="text-align:center;margin:14px 0">hoặc</p>
-      <form data-email><div class="field"><label for="em">Email</label><input id="em" type="email" required autocomplete="email" placeholder="ban@email.com"></div><button class="btn" style="width:100%" type="submit">Gửi link đăng nhập</button></form>
+      <button class="btn quiet" style="width:100%" data-google>Tiếp tục với Google</button>
+      <p class="small muted" style="text-align:center;margin:14px 0">hoặc nhận link đăng nhập qua email</p>
+      <form data-email><div class="field"><label for="em">Email</label><input id="em" type="email" required autocomplete="email" placeholder="ban@email.com"></div><button class="btn quiet" style="width:100%" type="submit">Gửi link đăng nhập</button></form>
       <p class="hint">Khi đăng nhập, bạn đồng ý với <a href="/chinh-sach/dieu-khoan">điều khoản</a> và <a href="/chinh-sach/quyen-rieng-tu">chính sách quyền riêng tư</a>.</p></div>`}
     </div><aside class="panel tint"><h3>Có tài khoản, bạn sẽ</h3><ul><li>Được nhắc ngày giỗ theo âm lịch mỗi năm</li><li>Lưu nếp nhà để lần sau gợi ý đúng ý</li><li>Chia sẻ checklist cho anh chị em qua Zalo</li></ul></aside></div>`;
     $('[data-demo-in]')?.addEventListener('click', () => { localStorage.removeItem('demoOut'); location.href = localStorage.getItem('pendingPlan') ? '/ke-hoach/moi' : next; });
     $('[data-google]')?.addEventListener('click', () => Auth.signInGoogle(localStorage.getItem('pendingPlan') ? '/ke-hoach/moi' : next).catch((e) => toast(e.message)));
+    $('[data-password]')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = $('[data-password] .form-error'), btn = $('[data-password] button');
+      err.hidden = true; btn.disabled = true;
+      try {
+        await Auth.signInPassword($('#pw-em').value.trim(), $('#pw').value);
+        location.href = localStorage.getItem('pendingPlan') ? '/ke-hoach/moi' : next;
+      } catch (er) { err.textContent = er.message; err.hidden = false; btn.disabled = false; }
+    });
     $('[data-email]')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       try { await Auth.signInEmail($('#em').value, localStorage.getItem('pendingPlan') ? '/ke-hoach/moi' : next); el.innerHTML = `<div class="empty" style="margin:40px 0"><h3>Kiểm tra hộp thư của bạn</h3><p>Chúng tôi đã gửi link đăng nhập tới <strong>${esc($('#em')?.value || '')}</strong>. Mở link trên chính thiết bị này.</p></div>`; } catch (err) { toast(err.message); }
@@ -880,7 +892,9 @@
       const checklist = Object.fromEntries(CHECKS.map(([k]) => [k, !!d['c_' + k]]));
       const patch = { status: act, review_note: d.note || null, verify_checklist: checklist };
       if (act === 'approved') { patch.verified = Object.values(checklist).filter(Boolean).length >= 2; patch.verified_at = patch.verified ? new Date().toISOString() : null; }
-      await API.update('suppliers', { eq: { id: f.dataset.review } }, patch);
+      const [sup] = await API.update('suppliers', { eq: { id: f.dataset.review } }, patch);
+      // Duyệt gian hàng thì chủ gian hàng (đang là người dùng thường) được nâng lên vai trò "người bán"
+      if (act === 'approved' && sup?.owner_id) await API.update('profiles', { eq: { id: sup.owner_id, role: 'user' } }, { role: 'seller' }).catch(() => null);
       toast(act === 'approved' ? (patch.verified ? 'Đã duyệt và gắn huy hiệu xác minh' : 'Đã duyệt (chưa đủ mục để gắn huy hiệu xác minh)') : 'Đã cập nhật');
       render();
     });
