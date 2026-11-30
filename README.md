@@ -31,7 +31,7 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
    update public.profiles set role = 'admin' where email = 'email-cua-ban@gmail.com';
    ```
    Nhà cung cấp **không tự đăng ký**: họ gửi thông tin ở `/hop-tac`, admin tạo nhà cung cấp + tài khoản ở `/admin/hop-tac` hoặc `/admin/nha-cung-cap`.
-5. Toàn bộ migration `001` → `015` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
+5. Toàn bộ migration `001` → `016` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
 
 **Kiểm tra bảo mật (Supabase Advisors):** còn cảnh báo về các hàm RPC chạy quyền cao (SECURITY DEFINER) – đây là có chủ đích: hàm cho khách (gửi yêu cầu hợp tác, báo lỗi nội dung, danh sách chia sẻ bằng mã) tự kiểm tra đầu vào; hàm quản trị (tạo tài khoản, đổi trạng thái đơn, thống kê) tự kiểm tra quyền admin bên trong; đặt hàng lấy giá từ CSDL, không tin giá gửi lên. Nên bật thêm *Leaked password protection* trong Authentication → Settings.
 
@@ -42,7 +42,10 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
 - **Khách đặt hàng** (cần đăng nhập, thanh toán khi nhận hàng). Giỏ hàng có hàng của nhiều nhà cung cấp sẽ tự **tách thành nhiều đơn**.
 - **Email báo đơn** gửi tới email của nhà cung cấp (kèm hình sản phẩm, thông tin giao hàng) qua [Resend](https://resend.com). Đặt biến `RESEND_API_KEY`, `MAIL_FROM` (email đã xác minh tên miền trên Resend), tùy chọn `MAIL_ADMIN` (nhận bản sao) và `PUBLIC_URL`. Chưa đặt thì đơn vẫn lưu, chỉ không gửi email – admin bấm "Gửi email NCC" sau.
 - **Nhà cung cấp** đăng nhập bằng tài khoản admin cấp → `/ban-hang` xem đơn của mình.
-- **Admin** đổi trạng thái ở `/admin/don-hang`: Đơn mới → Đã xác nhận → Đang giao → Đã hoàn thành (hoặc Đã hủy). Khách và nhà cung cấp thấy lịch sử đơn.
+- Mỗi đơn có 2 trạng thái: **giao hàng** (Đơn mới → Đã xác nhận → Đang giao hàng → Giao hàng thành công, hoặc Đã hủy) và **thanh toán** (Thanh toán khi nhận hàng / Chuyển khoản / Đã thanh toán). Khách chọn cách thanh toán khi đặt.
+- **Shop** (`/ban-hang`) và **admin** (`/admin/don-hang`) đổi cả hai trạng thái ngay trong bảng hoặc trong chi tiết đơn (hàm `update_order`, chỉ admin hoặc chủ shop của đơn đó). Mọi thay đổi ghi vào lịch sử đơn.
+- Trang admin chỉ hiện **đơn đã giao dịch**: đang giao, giao thành công hoặc đã thanh toán.
+- Khách xem ở **Của tôi → Đơn hàng của tôi** với 3 tab: Tất cả / Đang mua / Đã thanh toán.
 
 ## Viết bài (Câu chuyện văn hóa)
 

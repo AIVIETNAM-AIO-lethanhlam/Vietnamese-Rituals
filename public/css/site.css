@@ -729,3 +729,50 @@ table.price-table td { padding-top: 18px; padding-bottom: 18px; }
 .art-preview .article { max-width: none; }
 dialog:has(.art-preview) { width: min(840px, calc(100vw - 24px)); }
 @media (max-width: 1000px) { .art-grid { grid-template-columns: 1fr; } .art-side { position: static; } .art-toolbar { top: 64px; } }
+
+/* ---------- Đơn hàng: trạng thái thanh toán, đổi trạng thái nhanh ---------- */
+.pay-st { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+.pay-st.cod { background: #eee5d6; color: #6b5b4e; }
+.pay-st.chuyen_khoan { background: #e3ecf5; color: #2f5d7c; }
+.pay-st.da_thanh_toan { background: #e1eedb; color: #2f6b2a; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.filter-groups { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-bottom: 16px; }
+.fgroup { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fgroup > span { font-size: 0.82rem; font-weight: 600; color: var(--copper-dark); }
+.fgroup .fchips { margin: 0; }
+.order-table td { vertical-align: middle; }
+.order-table .code { font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+select.mini-sel:not([multiple]) { width: auto; min-width: 178px; min-height: 34px; height: 34px; padding: 4px 32px 4px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 600; border: 1px solid transparent; background-position: right 11px center; cursor: pointer; }
+select.mini-sel.deliv { background-color: #eee5d6; color: #5a4a3e; }
+select.mini-sel.deliv.moi { background-color: #fbe7c2; color: #8a5a00; }
+select.mini-sel.deliv.dang_giao { background-color: #e3ecf5; color: #2f5d7c; }
+select.mini-sel.deliv.hoan_thanh { background-color: #e1eedb; color: #2f6b2a; }
+select.mini-sel.deliv.da_huy { background-color: #f6dedb; color: #a3261b; }
+select.mini-sel.pay.cod { background-color: #eee5d6; color: #5a4a3e; }
+select.mini-sel.pay.chuyen_khoan { background-color: #e3ecf5; color: #2f5d7c; }
+select.mini-sel.pay.da_thanh_toan { background-color: #e1eedb; color: #2f6b2a; }
+select.mini-sel:hover { border-color: var(--copper); }
+select.mini-sel option { background: #fff; color: var(--ink); font-weight: 400; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.seg-opt { position: relative; margin: 0; cursor: pointer; }
+.seg-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.seg-opt span { display: inline-block; padding: 7px 14px; border: 1px solid #e8d4a4; border-radius: 999px; background: #fff; font-size: 0.86rem; color: var(--ink); transition: background 0.12s, border-color 0.12s; }
+.seg-opt:hover span { border-color: var(--copper); }
+.seg-opt input:checked + span { background: var(--copper); border-color: var(--copper); color: #fff; font-weight: 600; }
+.seg-opt input:focus-visible + span { outline: 2px solid var(--copper); outline-offset: 2px; }
+.field .lbl { display: block; font-size: 0.88rem; font-weight: 600; color: var(--ink); }
+.timeline li.pay::before { background: #2f6b2a; }
+.pay-choose { border: 0; padding: 0; margin: 4px 0 14px; }
+.pay-choose legend { font-size: 0.9rem; font-weight: 600; margin-bottom: 8px; color: var(--ink); }
+.pay-opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; margin: 0 0 8px; border: 1px solid #e8d4a4; border-radius: 10px; background: #fff; cursor: pointer; }
+.pay-opt:has(input:checked) { border-color: var(--copper); background: #fff8ec; }
+.pay-opt input { accent-color: var(--copper); margin-top: 3px; flex: none; }
+.pay-opt span { display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
+.pay-opt small { color: var(--muted); font-size: 0.8rem; }
+.order-table .code { white-space: nowrap; text-align: left; padding: 0; }
+.order-table td:first-child { text-align: left; }
+.order-table th, .order-table td { padding-left: 8px; padding-right: 8px; }
+.order-table .sup-col { min-width: 150px; }
+.order-table .nowrap, .order-table td:nth-child(2) { white-space: nowrap; }
+.order-table select.mini-sel:not([multiple]) { min-width: 0; max-width: 200px; }
+.warn-text { color: #a3261b; }

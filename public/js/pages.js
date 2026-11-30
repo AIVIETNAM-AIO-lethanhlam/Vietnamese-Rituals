@@ -357,7 +357,14 @@
 
 
   // ================= Dùng chung: đơn hàng =================
-  const ORDER_ST = { moi: 'Đơn mới', da_xac_nhan: 'Đã xác nhận', dang_giao: 'Đang giao', hoan_thanh: 'Đã hoàn thành', da_huy: 'Đã hủy' };
+  const ORDER_ST = { moi: 'Đơn mới', da_xac_nhan: 'Đã xác nhận', dang_giao: 'Đang giao hàng', hoan_thanh: 'Giao hàng thành công', da_huy: 'Đã hủy' };
+  const PAY_ST = { cod: 'Thanh toán khi nhận hàng', chuyen_khoan: 'Thanh toán chuyển khoản', da_thanh_toan: 'Đã thanh toán' };
+  const PAY_SHORT = { cod: 'Khi nhận hàng', chuyen_khoan: 'Chuyển khoản', da_thanh_toan: 'Đã thanh toán' };
+  const payPill = (p) => `<span class="pay-st ${p || 'cod'}">${PAY_SHORT[p] || PAY_SHORT.cod}</span>`;
+  const evLabel = (st) => (st && st.startsWith('pay_') ? `Thanh toán: ${PAY_ST[st.slice(4)] || st}` : ORDER_ST[st] || st);
+  // Đơn "đã giao dịch": đang giao, giao thành công hoặc đã thanh toán (quản trị chỉ theo dõi các đơn này)
+  const isTransacted = (o) => o.status !== 'da_huy' && (o.status === 'dang_giao' || o.status === 'hoan_thanh' || o.payment_status === 'da_thanh_toan');
+  const isBuying = (o) => !['hoan_thanh', 'da_huy'].includes(o.status);
   const ORDER_FLOW = ['moi', 'da_xac_nhan', 'dang_giao', 'hoan_thanh'];
   const ost = (s) => `<span class="ost ${s}">${ORDER_ST[s] || s}</span>`;
   const dt = (s) => (s ? new Date(s).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
@@ -373,10 +380,10 @@
   }
   function orderDetailHtml(o, { items, events }, sup) {
     return `<div class="order-detail">${orderSteps(o.status)}
-      <dl class="kv"><dt>Mã đơn</dt><dd><strong>${esc(o.code)}</strong></dd><dt>Đặt lúc</dt><dd>${dt(o.created_at)}</dd>${sup ? `<dt>Nhà cung cấp</dt><dd>${esc(sup.name)}</dd>` : ''}<dt>Người nhận</dt><dd>${esc(o.customer_name)} · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd><dt>Địa chỉ</dt><dd>${esc(o.address)}</dd><dt>Giao</dt><dd>${esc(deliverText(o))}</dd>${o.note ? `<dt>Ghi chú</dt><dd>${esc(o.note)}</dd>` : ''}</dl>
+      <dl class="kv"><dt>Mã đơn</dt><dd><strong>${esc(o.code)}</strong></dd><dt>Đặt lúc</dt><dd>${dt(o.created_at)}</dd>${sup ? `<dt>Nhà cung cấp</dt><dd>${esc(sup.name)}</dd>` : ''}<dt>Người nhận</dt><dd>${esc(o.customer_name)} · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd><dt>Địa chỉ</dt><dd>${esc(o.address)}</dd><dt>Giao</dt><dd>${esc(deliverText(o))}</dd><dt>Thanh toán</dt><dd>${payPill(o.payment_status)}</dd>${o.note ? `<dt>Ghi chú</dt><dd>${esc(o.note)}</dd>` : ''}</dl>
       <ul class="items-mini">${items.map((i) => `<li>${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : ''}<span>${esc(i.name)}${i.option_name ? ` <span class="small muted">(${esc(i.option_name)})</span>` : ''}<br><span class="small muted">${i.qty} × ${vnd(i.unit_price)}</span></span><strong>${vnd(i.qty * i.unit_price)}</strong></li>`).join('')}</ul>
-      <p style="text-align:right;margin:8px 0 14px">Tổng cộng: <strong style="font-size:1.15rem;color:var(--copper)">${vnd(o.total)}</strong> <span class="small muted">· thanh toán khi nhận hàng</span></p>
-      ${events.length ? `<h4 style="margin:0 0 6px">Lịch sử đơn</h4><ul class="timeline">${events.map((e) => `<li><span><strong>${ORDER_ST[e.status] || e.status}</strong> <span class="small muted">${dt(e.created_at)}</span>${e.note ? `<br><span class="small">${esc(e.note)}</span>` : ''}</span></li>`).join('')}</ul>` : ''}</div>`;
+      <p style="text-align:right;margin:8px 0 14px">Tổng cộng: <strong style="font-size:1.15rem;color:var(--copper)">${vnd(o.total)}</strong> <span class="small muted">· ${esc((PAY_ST[o.payment_status] || PAY_ST.cod).toLowerCase())}</span></p>
+      ${events.length ? `<h4 style="margin:0 0 6px">Lịch sử đơn</h4><ul class="timeline">${events.map((e) => `<li class="${e.status && e.status.startsWith('pay_') ? 'pay' : ''}"><span><strong>${evLabel(e.status)}</strong> <span class="small muted">${dt(e.created_at)}</span>${e.note ? `<br><span class="small">${esc(e.note)}</span>` : ''}</span></li>`).join('')}</ul>` : ''}</div>`;
   }
   async function supplierMap() {
     const list = await API.select('suppliers', { order: 'name' }).catch(() => []);
@@ -555,10 +562,13 @@
             <div class="row"><div class="field"><label for="ck-day">Ngày nhận</label><input id="ck-day" name="deliver_on" type="date" min="${isoDate(today())}" value="${isoDate(tmr)}"></div>
               <div class="field"><label for="ck-time">Khung giờ</label><select id="ck-time" name="deliver_time"><option>Sáng (6:00 – 10:00)</option><option>Trưa (10:00 – 13:00)</option><option>Chiều (13:00 – 17:00)</option><option>Tối (17:00 – 20:00)</option></select></div></div>
             <div class="field"><label for="ck-note">Ghi chú cho nhà cung cấp</label><textarea id="ck-note" name="note" rows="2" placeholder="Ví dụ: gọi trước khi giao, mâm cúng giỗ ông nội"></textarea></div>
+            <fieldset class="pay-choose"><legend>Cách thanh toán</legend>
+              <label class="pay-opt"><input type="radio" name="payment" value="cod" checked><span><strong>Thanh toán khi nhận hàng</strong><small>Trả tiền mặt cho người giao</small></span></label>
+              <label class="pay-opt"><input type="radio" name="payment" value="chuyen_khoan"><span><strong>Chuyển khoản</strong><small>Shop gửi số tài khoản khi gọi xác nhận đơn</small></span></label></fieldset>
             <div class="line"><span>Tạm tính</span><span>${vnd(total)}</span></div>
             <div class="line"><span>Phí giao</span><span>Nhà cung cấp báo khi xác nhận</span></div>
             <div class="grand"><span>Tổng cộng</span><strong>${vnd(total)}</strong></div>
-            <p class="small muted" style="margin:8px 0 12px">Thanh toán khi nhận hàng (COD). Nhà cung cấp gọi xác nhận trước khi giao.</p>
+            <p class="small muted" style="margin:8px 0 12px">Nhà cung cấp gọi xác nhận trước khi giao.</p>
             <p class="form-error small" role="alert" hidden></p>
             <button class="btn block" type="submit">${Auth.user ? 'Đặt hàng' : 'Đăng nhập để đặt hàng'}</button>
           </form></aside></div></div>`;
@@ -587,7 +597,7 @@
       btn.textContent = 'Đang đặt hàng…';
       try {
         const items = App.Cart.get().map((x) => ({ product_id: x.product_id, option: x.option, qty: x.qty }));
-        const res = await API.rpc('place_order', { p: { ...f, deliver_on: f.deliver_on || null, items } });
+        const res = await API.rpc('place_order', { p: { ...f, payment: f.payment === 'chuyen_khoan' ? 'chuyen_khoan' : 'cod', deliver_on: f.deliver_on || null, items } });
         const orders = Array.isArray(res) ? res : [];
         const token = await App.accessToken();
         post('/api/orders/notify', { order_ids: orders.map((o) => o.id), token }).catch(() => null);
@@ -610,8 +620,8 @@
     if (Auth.user && codes.length) orders = await API.select('orders', { in: { code: codes } }).catch(() => []);
     const sups = orders.length ? await supplierMap() : {};
     el.innerHTML = `<div class="wrap" style="padding-top:40px;padding-bottom:72px;max-width:760px">
-      <div class="fcard" style="text-align:center;padding:32px"><h2 style="margin:0 0 6px">Đơn hàng đã được gửi đến nhà cung cấp</h2><p style="margin:0 0 6px">Mã đơn: <strong>${codes.map(esc).join(', ') || '—'}</strong></p><p class="small muted" style="margin:0">Nhà cung cấp nhận thông báo qua email và sẽ gọi xác nhận trước khi giao. Bạn theo dõi trạng thái trong <a href="/cua-toi#don-hang">Của tôi › Lịch sử giao dịch</a>.</p></div>
-      ${orders.map((o) => `<div class="fcard" style="margin-top:16px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h3 style="margin:0">${esc(sups[o.supplier_id]?.name || 'Nhà cung cấp')}</h3>${ost(o.status)}</div><p class="small" style="margin:6px 0 0">${esc(o.code)} · ${vnd(o.total)} · giao ${esc(deliverText(o))}</p></div>`).join('')}
+      <div class="fcard" style="text-align:center;padding:32px"><h2 style="margin:0 0 6px">Đơn hàng đã được gửi đến nhà cung cấp</h2><p style="margin:0 0 6px">Mã đơn: <strong>${codes.map(esc).join(', ') || '—'}</strong></p><p class="small muted" style="margin:0">Nhà cung cấp nhận thông báo qua email và sẽ gọi xác nhận trước khi giao. Bạn theo dõi trạng thái trong <a href="/cua-toi#don-hang">Của tôi › Đơn hàng của tôi</a>.</p></div>
+      ${orders.map((o) => `<div class="fcard" style="margin-top:16px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h3 style="margin:0">${esc(sups[o.supplier_id]?.name || 'Nhà cung cấp')}</h3>${ost(o.status)}</div><p class="small" style="margin:6px 0 0">${esc(o.code)} · ${vnd(o.total)} · giao ${esc(deliverText(o))} · ${esc(PAY_ST[o.payment_status] || '')}</p></div>`).join('')}
       <div style="display:flex;gap:10px;justify-content:center;margin-top:24px"><a class="btn light" href="/marketplace">Tiếp tục mua</a><a class="btn" href="/cua-toi#don-hang">Xem đơn của tôi</a></div></div>`;
   };
 
@@ -650,9 +660,24 @@
         ${fam && (fam.always_items || fam.avoid_items) ? `<p class="small">${fam.always_items ? `<strong>Luôn có:</strong> ${esc(fam.always_items)}<br>` : ''}${fam.avoid_items ? `<strong>Không dùng:</strong> ${esc(fam.avoid_items)}` : ''}</p>` : ''}</section>
       <section class="fcard"><h3>Sản phẩm yêu thích</h3>${prods.length ? prods.map((p) => `<a class="saved-row" href="/san-pham/${esc(p.slug)}"><span>${esc(p.name)} <span class="small muted">· ${vnd(p.price_low)}</span></span><span class="arr" aria-hidden="true">›</span></a>`).join('') : '<p class="muted small">Bấm biểu tượng tim ở trang sản phẩm để lưu. <a href="/marketplace">Mở Marketplace</a></p>'}</section>
       <section class="fcard"><h3>Nhà cung cấp yêu thích</h3>${favS.map((id) => sups[id]).filter(Boolean).map((s) => `<a class="saved-row" href="/nha-cung-cap/${esc(s.slug)}"><span>${esc(s.name)} <span class="small muted">· ${esc(s.province || '')}</span></span><span class="arr" aria-hidden="true">›</span></a>`).join('') || '<p class="muted small">Chưa lưu nhà cung cấp nào.</p>'}</section>
-      <section class="fcard full" id="don-hang"><h3>Lịch sử giao dịch</h3>
-        ${orders.length ? `<div class="table-scroll"><table class="f-table"><thead><tr><th>Mã đơn</th><th>Ngày đặt</th><th>Nhà cung cấp</th><th>Giao</th><th>Tổng tiền</th><th>Trạng thái</th></tr></thead><tbody>${orders.map((o) => `<tr class="click" data-order="${o.id}" tabindex="0"><td><strong>${esc(o.code)}</strong></td><td>${dateVN(o.created_at)}</td><td>${esc(sups[o.supplier_id]?.name || '')}</td><td>${esc(deliverText(o))}</td><td>${vnd(o.total)}</td><td>${ost(o.status)}</td></tr>`).join('')}</tbody></table></div><p class="small muted" style="margin:10px 0 0">Bấm vào một đơn để xem chi tiết. Đơn còn “Đơn mới” có thể tự hủy.</p>` : '<p class="muted small">Chưa có đơn hàng. Đơn đặt trên Marketplace sẽ hiện ở đây kèm trạng thái giao.</p>'}</section>
+      <section class="fcard full" id="don-hang"><div class="section-head" style="margin-bottom:12px"><h3 style="margin:0">Đơn hàng của tôi</h3>
+          <div class="fchips" role="tablist" aria-label="Lọc đơn hàng"><button class="fchip on" role="tab" aria-selected="true" data-otab="all">Tất cả (${orders.length})</button><button class="fchip" role="tab" aria-selected="false" data-otab="buying">Đang mua (${orders.filter(isBuying).length})</button><button class="fchip" role="tab" aria-selected="false" data-otab="paid">Đã thanh toán (${orders.filter((o) => o.payment_status === 'da_thanh_toan').length})</button></div></div>
+        <div data-orders-list></div></section>
     </div></div>`;
+    const ORDER_TABS = { all: () => true, buying: isBuying, paid: (o) => o.payment_status === 'da_thanh_toan' };
+    const ORDER_EMPTY = { all: 'Chưa có đơn hàng. Đơn đặt trên Marketplace sẽ hiện ở đây kèm trạng thái giao và thanh toán.', buying: 'Không có đơn nào đang mua. Đơn mới đặt, đang chuẩn bị hoặc đang giao sẽ hiện ở đây.', paid: 'Chưa có đơn nào đã thanh toán.' };
+    const renderOrders = (tab) => {
+      const list = orders.filter(ORDER_TABS[tab]);
+      $('[data-orders-list]').innerHTML = list.length ? `<div class="table-scroll"><table class="f-table"><thead><tr><th>Mã đơn</th><th>Ngày đặt</th><th>Nhà cung cấp</th><th>Nhận hàng</th><th>Tổng tiền</th><th>Giao hàng</th><th>Thanh toán</th></tr></thead><tbody>${list.map((o) => `<tr class="click" data-order="${o.id}" tabindex="0"><td><strong>${esc(o.code)}</strong></td><td>${dateVN(o.created_at)}</td><td>${esc(sups[o.supplier_id]?.name || '')}</td><td>${esc(deliverText(o))}</td><td>${vnd(o.total)}</td><td>${ost(o.status)}</td><td>${payPill(o.payment_status)}</td></tr>`).join('')}</tbody></table></div><p class="small muted" style="margin:10px 0 0">Bấm vào một đơn để xem chi tiết và lịch sử. Đơn còn “Đơn mới” có thể tự hủy.</p>` : `<p class="muted small">${ORDER_EMPTY[tab]}</p>`;
+    };
+    renderOrders(location.hash === '#da-thanh-toan' ? 'paid' : location.hash === '#dang-mua' ? 'buying' : 'all');
+    $$('[data-otab]').forEach((b) => b.classList.toggle('on', b.dataset.otab === (location.hash === '#da-thanh-toan' ? 'paid' : location.hash === '#dang-mua' ? 'buying' : 'all')));
+    $('#don-hang').addEventListener('click', (e) => {
+      const t = e.target.closest('[data-otab]');
+      if (!t) return;
+      $$('[data-otab]').forEach((b) => { b.classList.toggle('on', b === t); b.setAttribute('aria-selected', String(b === t)); });
+      renderOrders(t.dataset.otab);
+    });
     const openOrder = async (id) => {
       const o = orders.find((x) => x.id === id);
       const b = await orderBundle(o);
@@ -799,28 +824,50 @@
     const sups = await supplierMap();
     let filter = qs('tt') || '';
     let search = '';
-    let orders = [];
+    let all = [];
     const load = async () => {
       const q = { order: '-created_at' };
       if (supplierId) q.eq = { supplier_id: supplierId };
-      orders = await API.select('orders', q);
+      all = await API.select('orders', q);
+      // Quản trị chỉ theo dõi đơn đã giao dịch; giỏ hàng / đơn khách đang mua chưa giao, chưa trả tiền thì không hiện
+      if (admin) all = all.filter(isTransacted);
     };
+    const DELIV = admin ? ['dang_giao', 'hoan_thanh'] : Object.keys(ORDER_ST);
+    const FILTERS = [...DELIV.map((k) => ['st:' + k, ORDER_ST[k], (o) => o.status === k]), ...Object.keys(PAY_ST).map((k) => ['pay:' + k, PAY_ST[k], (o) => o.payment_status === k && o.status !== 'da_huy'])];
+    const selDeliv = (o) => `<select class="mini-sel deliv ${o.status}" data-set-status="${o.id}" aria-label="Giao hàng của đơn ${esc(o.code)}">${Object.entries(ORDER_ST).map(([k, t]) => `<option value="${k}"${o.status === k ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+    const selPay = (o) => `<select class="mini-sel pay ${o.payment_status}" data-set-pay="${o.id}" aria-label="Thanh toán của đơn ${esc(o.code)}">${Object.entries(PAY_SHORT).map(([k, t]) => `<option value="${k}"${o.payment_status === k ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
     const render = () => {
-      const counts = {};
-      orders.forEach((o) => (counts[o.status] = (counts[o.status] || 0) + 1));
-      const rows = orders.filter((o) => (!filter || o.status === filter) && (!search || `${o.code} ${o.customer_name} ${o.phone}`.toLowerCase().includes(search)));
-      $('[data-board]', el).innerHTML = `<div class="fchips" role="group" aria-label="Lọc theo trạng thái" style="margin-bottom:14px"><button class="fchip${filter ? '' : ' on'}" data-f="">Tất cả (${orders.length})</button>${Object.keys(ORDER_ST).map((k) => `<button class="fchip${filter === k ? ' on' : ''}" data-f="${k}">${ORDER_ST[k]} (${counts[k] || 0})</button>`).join('')}</div>
-        ${rows.length ? `<div class="table-scroll"><table class="f-table"><thead><tr><th>Mã đơn</th><th>Đặt lúc</th>${admin ? '<th>Nhà cung cấp</th>' : ''}<th>Khách hàng</th><th>Giao</th><th>Tổng</th><th>Trạng thái</th>${admin ? '<th>Email NCC</th>' : ''}</tr></thead><tbody>${rows.map((o) => `<tr class="click" data-order="${o.id}" tabindex="0"><td><strong>${esc(o.code)}</strong></td><td>${dt(o.created_at)}</td>${admin ? `<td>${esc(sups[o.supplier_id]?.name || '')}</td>` : ''}<td>${esc(o.customer_name)}<div class="small muted">${esc(o.phone)}</div></td><td>${esc(deliverText(o))}</td><td>${vnd(o.total)}</td><td>${ost(o.status)}</td>${admin ? `<td class="small">${o.notified_at ? 'Đã gửi' : '<span style="color:#a3261b">Chưa gửi</span>'}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<div class="empty-f"><h3>Không có đơn phù hợp</h3><p>Đơn mới từ khách sẽ hiện ở đây.</p></div>'}`;
+      const f = FILTERS.find((x) => x[0] === filter);
+      const rows = all.filter((o) => (!f || f[2](o)) && (!search || `${o.code} ${o.customer_name} ${o.phone}`.toLowerCase().includes(search)));
+      const chip = ([k, t, fn]) => `<button class="fchip${filter === k ? ' on' : ''}" data-f="${k}">${t} (${all.filter(fn).length})</button>`;
+      $('[data-board]', el).innerHTML = `<div class="filter-groups">
+          <div class="fgroup"><span>Giao hàng</span><div class="fchips" role="group" aria-label="Lọc theo giao hàng"><button class="fchip${filter ? '' : ' on'}" data-f="">Tất cả (${all.length})</button>${FILTERS.filter((x) => x[0].startsWith('st:')).map(chip).join('')}</div></div>
+          <div class="fgroup"><span>Thanh toán</span><div class="fchips" role="group" aria-label="Lọc theo thanh toán">${FILTERS.filter((x) => x[0].startsWith('pay:')).map(chip).join('')}</div></div></div>
+        ${rows.length ? `<div class="table-scroll"><table class="f-table order-table"><thead><tr><th>Mã đơn</th><th>Đặt lúc</th>${admin ? '<th>Nhà cung cấp</th>' : ''}<th>Khách hàng</th><th>Tổng</th><th>Giao hàng</th><th>Thanh toán</th></tr></thead><tbody>${rows.map((o) => `<tr><td><button class="linkish code" data-order="${o.id}">${esc(o.code)}</button>${admin ? `<div class="small ${o.notified_at ? 'muted' : 'warn-text'}">${o.notified_at ? 'Đã gửi email NCC' : 'Chưa gửi email NCC'}</div>` : ''}</td><td>${dateVN(o.created_at)}<div class="small muted">${new Date(o.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</div></td>${admin ? `<td class="sup-col">${esc(sups[o.supplier_id]?.name || '')}</td>` : ''}<td>${esc(o.customer_name)}<div class="small muted">${esc(o.phone)}</div></td><td><strong>${vnd(o.total)}</strong></td><td>${selDeliv(o)}</td><td>${selPay(o)}</td></tr>`).join('')}</tbody></table></div>`
+          : `<div class="empty-f"><h3>Không có đơn phù hợp</h3><p>${admin ? 'Đơn hiện ở đây khi đang giao, đã giao thành công hoặc đã thanh toán.' : 'Đơn mới từ khách sẽ hiện ở đây.'}</p></div>`}`;
     };
-    el.innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px"><h2 style="margin:0">Đơn hàng</h2><div class="field" style="margin:0;min-width:260px"><label for="os" class="sr-only">Tìm đơn</label><input id="os" type="search" placeholder="Tìm mã đơn, tên hoặc số điện thoại" data-search></div></div><div data-board></div>`;
+    el.innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px"><h2 style="margin:0">Đơn hàng</h2><div class="field" style="margin:0;min-width:260px"><label for="os" class="sr-only">Tìm đơn</label><input id="os" type="search" placeholder="Tìm mã đơn, tên hoặc số điện thoại" data-search></div></div>
+      ${admin ? '<p class="small muted" style="margin:-4px 0 14px">Chỉ hiện các đơn đã giao dịch: đang giao hàng, giao hàng thành công hoặc đã thanh toán. Đơn khách mới đặt (chưa giao, chưa trả tiền) do shop xử lý trong Trung tâm người bán.</p>' : '<p class="small muted" style="margin:-4px 0 14px">Đổi trạng thái ngay trong bảng, hoặc bấm mã đơn để xem chi tiết. Khách thấy trạng thái mới ngay trong mục Đơn hàng của họ.</p>'}
+      <div data-board></div>`;
     await load();
     render();
+    const apply = async (o, patch, note) => {
+      try {
+        await API.rpc('update_order', { p_order_id: o.id, p_status: patch.status || null, p_payment: patch.payment || null, p_note: note || null });
+        toast(patch.status ? `Đơn ${o.code}: ${ORDER_ST[patch.status]}` : `Đơn ${o.code}: ${PAY_ST[patch.payment]}`);
+      } catch (x) { toast(x.message, 4500); }
+      await load();
+      render();
+    };
     const open = async (id) => {
-      const o = orders.find((x) => x.id === id);
+      const o = all.find((x) => x.id === id);
       const b = await orderBundle(o);
-      const nexts = admin ? Object.keys(ORDER_ST).filter((k) => k !== o.status) : [];
-      const body = orderDetailHtml(o, b, admin ? sups[o.supplier_id] : null) + (admin ? `<hr><div class="row"><div class="field"><label for="ns">Chuyển trạng thái</label><select id="ns" name="status">${nexts.map((k) => `<option value="${k}"${ORDER_FLOW[ORDER_FLOW.indexOf(o.status) + 1] === k ? ' selected' : ''}>${ORDER_ST[k]}</option>`).join('')}</select></div><div class="field" style="flex:2"><label for="nn">Ghi chú (khách và nhà cung cấp đều thấy)</label><input id="nn" name="note" placeholder="Ví dụ: shipper đang trên đường"></div></div>` : `<p class="small muted">Cần đổi trạng thái hoặc hủy đơn? Liên hệ ${esc('hotro@nghileviet.vn')} – quản trị viên sẽ cập nhật giúp bạn.</p>`);
-      const btns = admin ? [{ label: o.notified_at ? 'Gửi lại email NCC' : 'Gửi email NCC', value: 'mail' }, { label: 'Đóng', value: null }, { label: 'Cập nhật trạng thái', value: 'save', primary: true }] : [{ label: 'In đơn', value: 'print' }, { label: 'Đóng', value: null, primary: true }];
+      const seg = (name, map, cur) => `<div class="seg" role="radiogroup">${Object.entries(map).map(([k, t]) => `<label class="seg-opt"><input type="radio" name="${name}" value="${k}"${cur === k ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+      const body = orderDetailHtml(o, b, admin ? sups[o.supplier_id] : null) + `<hr><h4 style="margin:0 0 8px">Cập nhật đơn</h4>
+        <div class="field"><span class="lbl">Giao hàng</span>${seg('status', ORDER_ST, o.status)}</div>
+        <div class="field"><span class="lbl">Thanh toán</span>${seg('payment', PAY_ST, o.payment_status)}</div>
+        <div class="field"><label for="nn">Ghi chú (khách cũng thấy)</label><input id="nn" name="note" placeholder="Ví dụ: shipper đang trên đường, đã nhận chuyển khoản"></div>`;
+      const btns = [...(admin ? [{ label: o.notified_at ? 'Gửi lại email NCC' : 'Gửi email NCC', value: 'mail' }] : [{ label: 'In đơn', value: 'print' }]), { label: 'Đóng', value: null }, { label: 'Lưu thay đổi', value: 'save', primary: true }];
       const { value, form } = await dialog(`Đơn ${o.code}`, body, btns);
       if (value === 'print') window.print();
       if (value === 'mail') {
@@ -831,7 +878,13 @@
       }
       if (value === 'save') {
         const f = formData(form);
-        try { await API.rpc('admin_set_order_status', { p_order_id: o.id, p_status: f.status, p_note: f.note || null }); toast(`Đã chuyển sang “${ORDER_ST[f.status]}”`); await load(); render(); } catch (x) { toast(x.message, 4000); }
+        const patch = { status: f.status !== o.status ? f.status : null, payment: f.payment !== o.payment_status ? f.payment : null };
+        if (!patch.status && !patch.payment) { if (f.note) toast('Chưa đổi trạng thái nào – ghi chú chỉ lưu khi đổi trạng thái', 4000); return; }
+        try {
+          await API.rpc('update_order', { p_order_id: o.id, p_status: patch.status, p_payment: patch.payment, p_note: f.note || null });
+          toast('Đã cập nhật đơn ' + o.code);
+        } catch (x) { toast(x.message, 4500); }
+        await load(); render();
       }
     };
     el.addEventListener('click', (e) => {
@@ -840,7 +893,17 @@
       const tr = e.target.closest('[data-order]');
       if (tr) open(tr.dataset.order);
     });
-    el.addEventListener('keydown', (e) => { const tr = e.target.closest('[data-order]'); if (tr && e.key === 'Enter') open(tr.dataset.order); });
+    el.addEventListener('change', async (e) => {
+      const st = e.target.closest('[data-set-status]');
+      const py = e.target.closest('[data-set-pay]');
+      if (!st && !py) return;
+      const o = all.find((x) => x.id === (st || py).dataset[st ? 'setStatus' : 'setPay']);
+      if (st && st.value === 'da_huy') {
+        const c = await dialog('Hủy đơn này?', `<p>Đơn ${esc(o.code)} của ${esc(o.customer_name)} sẽ chuyển sang “Đã hủy”.</p>`, [{ label: 'Không', value: null }, { label: 'Hủy đơn', value: 'y', danger: true }]);
+        if (!c.value) { st.value = o.status; return; }
+      }
+      apply(o, st ? { status: st.value } : { payment: py.value });
+    });
     el.addEventListener('input', (e) => { if (e.target.matches('[data-search]')) { search = e.target.value.trim().toLowerCase(); render(); } });
   }
 
@@ -857,7 +920,7 @@
     const ov = await API.rpc('seller_overview', { p_supplier_id: s.id }).catch(() => ({ by_status: {} }));
     const bs = ov.by_status || {};
     el.innerHTML = `<p class="small muted" style="margin:0 0 12px">Cửa hàng: <strong>${esc(s.name)}</strong> · email nhận đơn ${esc(s.email || 'chưa có')}</p>
-      <div class="kpis"><div class="kpi hot"><span>Đơn mới cần xác nhận</span><strong>${bs.moi || 0}</strong></div><div class="kpi"><span>Đang xử lý</span><strong>${(bs.da_xac_nhan || 0) + (bs.dang_giao || 0)}</strong></div><div class="kpi"><span>Đơn 30 ngày</span><strong>${ov.orders_30d || 0}</strong></div><div class="kpi"><span>Doanh thu hoàn thành 30 ngày</span><strong>${vnd(ov.revenue_30d || 0)}</strong></div></div>
+      <div class="kpis"><div class="kpi hot"><span>Đơn mới cần xác nhận</span><strong>${bs.moi || 0}</strong></div><div class="kpi"><span>Đang giao hàng</span><strong>${bs.dang_giao || 0}</strong></div><div class="kpi"><span>Chờ khách chuyển khoản</span><strong>${(ov.by_payment || {}).chuyen_khoan || 0}</strong></div><div class="kpi"><span>Doanh thu 30 ngày (đã thu / đã giao)</span><strong>${vnd(ov.revenue_30d || 0)}</strong></div></div>
       <div data-orders></div>`;
     await ordersBoard($('[data-orders]', el), { supplierId: s.id });
   };
@@ -888,13 +951,13 @@
     const el = app();
     if (!guardEditor(el)) return;
     const o = await API.rpc('admin_overview');
-    const recent = await API.select('orders', { order: '-created_at', limit: 6 }).catch(() => []);
+    const recent = (await API.select('orders', { order: '-updated_at', limit: 40 }).catch(() => [])).filter(isTransacted).slice(0, 6);
     const sups = await supplierMap();
     el.innerHTML = `<h1 style="margin-top:0">Tổng quan</h1>
-      <div class="kpis"><div class="kpi hot"><span>Đơn mới chờ xác nhận</span><strong>${o.orders_new}</strong></div><div class="kpi"><span>Đơn đang xử lý</span><strong>${o.orders_active}</strong></div><div class="kpi"><span>Đơn 30 ngày</span><strong>${o.orders_30d}</strong></div><div class="kpi"><span>Doanh thu hoàn thành 30 ngày</span><strong>${vnd(o.revenue_30d)}</strong></div>
+      <div class="kpis"><div class="kpi hot"><span>Đang giao hàng</span><strong>${o.orders_shipping}</strong></div><div class="kpi"><span>Giao thành công 30 ngày</span><strong>${o.orders_done_30d}</strong></div><div class="kpi"><span>Đã thanh toán 30 ngày</span><strong>${o.orders_paid_30d}</strong></div><div class="kpi"><span>Doanh thu 30 ngày</span><strong>${vnd(o.revenue_30d)}</strong></div>
         <div class="kpi"><span>Người dùng</span><strong>${o.users}</strong></div><div class="kpi"><span>Nhà cung cấp hoạt động</span><strong>${o.suppliers}</strong></div><div class="kpi"><span>Sản phẩm đang bán</span><strong>${o.products}</strong></div><div class="kpi"><span>Kế hoạch đã tạo</span><strong>${o.plans}</strong></div></div>
-      <div class="grid2" style="align-items:start"><div class="fcard"><div class="section-head" style="margin-bottom:10px"><h3 style="margin:0">Đơn gần đây</h3><a class="small" href="/admin/don-hang">Tất cả đơn</a></div>${recent.length ? recent.map((r) => `<div class="cl-row"><div><strong>${esc(r.code)}</strong><div class="sub">${esc(sups[r.supplier_id]?.name || '')} · ${vnd(r.total)}</div></div>${ost(r.status)}</div>`).join('') : '<p class="muted small">Chưa có đơn.</p>'}</div>
-        <div class="fcard"><h3>Cần xử lý</h3><ul style="margin:0;padding-left:18px;line-height:2"><li><a href="/admin/don-hang?tt=moi">${o.orders_new} đơn mới chưa xác nhận</a></li><li><a href="/admin/hop-tac">${o.partner_new} yêu cầu hợp tác mới</a></li><li><a href="/admin/nguoi-dung">${o.open_reports} báo cáo nội dung chưa xem</a></li><li><a href="/admin/le-vat">Cập nhật bảng giá tham khảo trước mùa lễ</a></li></ul></div></div>`;
+      <div class="grid2" style="align-items:start"><div class="fcard"><div class="section-head" style="margin-bottom:10px"><h3 style="margin:0">Giao dịch gần đây</h3><a class="small" href="/admin/don-hang">Tất cả đơn</a></div>${recent.length ? recent.map((r) => `<div class="cl-row"><div><strong>${esc(r.code)}</strong><div class="sub">${esc(sups[r.supplier_id]?.name || '')} · ${vnd(r.total)}</div></div><div class="pills">${ost(r.status)}${payPill(r.payment_status)}</div></div>`).join('') : '<p class="muted small">Chưa có giao dịch.</p>'}</div>
+        <div class="fcard"><h3>Cần xử lý</h3><ul style="margin:0;padding-left:18px;line-height:2"><li><a href="/admin/don-hang?tt=st:dang_giao">${o.orders_shipping} đơn đang giao hàng</a></li><li><a href="/admin/hop-tac">${o.partner_new} yêu cầu hợp tác mới</a></li><li><a href="/admin/nguoi-dung">${o.open_reports} báo cáo nội dung chưa xem</a></li><li><a href="/admin/le-vat">Cập nhật bảng giá tham khảo trước mùa lễ</a></li></ul></div></div>`;
   };
   Pages['admin-orders'] = async () => {
     const el = app();

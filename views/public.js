@@ -489,7 +489,7 @@ const FAQ = [
     ['Đặt hàng trên Marketplace thế nào?', 'Chọn sản phẩm, chọn quy cách và số lượng rồi thêm vào giỏ. Ở bước đặt hàng, nhập người nhận, số điện thoại, địa chỉ và thời gian nhận. Giỏ có sản phẩm của nhiều nhà cung cấp sẽ được tách thành nhiều đơn.'],
     ['Ai giao hàng cho tôi?', 'Nhà cung cấp trong khu vực trực tiếp chuẩn bị và giao. Ngay khi bạn đặt, nhà cung cấp nhận email báo đơn và xem được đơn trong tài khoản của họ.'],
     ['Thanh toán thế nào?', 'Hiện tại bạn thanh toán khi nhận hàng. Giá trên web là giá tham khảo; nếu có chênh lệch, nhà cung cấp sẽ gọi xác nhận trước khi giao.'],
-    ['Tôi theo dõi và hủy đơn ở đâu?', 'Vào Của tôi → Lịch sử giao dịch. Đơn còn ở trạng thái “Mới” có thể tự hủy; đơn đã xác nhận vui lòng liên hệ hỗ trợ.'],
+    ['Tôi theo dõi và hủy đơn ở đâu?', 'Vào Của tôi → Đơn hàng của tôi. Đơn còn ở trạng thái “Mới” có thể tự hủy; đơn đã xác nhận vui lòng liên hệ hỗ trợ.'],
   ]],
   ['tai-khoan', 'Tài khoản & dữ liệu', 'Đăng nhập, quyền riêng tư', [
     ['Tôi có cần đăng nhập không?', 'Không cần khi xem hướng dẫn. Bạn cần đăng nhập để lưu kế hoạch, lưu ngày giỗ vào lịch và đặt hàng.'],
