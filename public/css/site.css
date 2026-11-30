@@ -914,3 +914,21 @@ select.mini-sel option { background: #fff; color: var(--ink); font-weight: 400; 
   .chat-top { padding: 12px 14px; }
   .chat-top .small { display: none; }
 }
+
+/* ---------- Header: 3 biểu tượng cách đều nhau (khoảng trống giữa các hình bằng nhau) ---------- */
+.head-actions { gap: 10px; }
+.head-actions > .notif, .head-actions > .icon-btn { width: 32px; height: 40px; }
+.site-header .head-actions .icon-btn { width: 32px; height: 32px; }
+.head-actions > [data-account], .head-actions .acct { width: 36px; }
+.head-actions > [data-account] { margin-left: 5px; }
+
+/* ---------- Khung chat: chừa khoảng trống dưới ô nhập ---------- */
+.chat-input { padding: 14px 16px 16px; }
+
+/* ---------- Lịch: ô trong tháng nền vàng nhạt, ngày của tháng trước/sau nền trắng chữ xám ---------- */
+.cal button.day.in-month { background: #fdf5df; }
+.cal button.day.in-month.hl-sys { background: #f7e3a6; }
+.sw.sys { background: #f7e3a6; }
+.cal button.day.other, .cal button.day.other.hl-sys, .cal button.day.other.hl-fam, .cal button.day.other.hl-gov { background: #fff; color: #b5aba5; }
+.cal button.day.other .d, .cal button.day.other .l, .cal button.day.other .l.key, .cal button.day.other .label { color: #b5aba5 !important; opacity: 1; }
+.cal button.day.last-row { border-bottom: 0; }
