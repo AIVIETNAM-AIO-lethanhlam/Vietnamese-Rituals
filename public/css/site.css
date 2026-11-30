@@ -915,13 +915,6 @@ select.mini-sel option { background: #fff; color: var(--ink); font-weight: 400; 
   .chat-top .small { display: none; }
 }
 
-/* ---------- Header: 3 biểu tượng cách đều nhau (khoảng trống giữa các hình bằng nhau) ---------- */
-.head-actions { gap: 10px; }
-.head-actions > .notif, .head-actions > .icon-btn { width: 32px; height: 40px; }
-.site-header .head-actions .icon-btn { width: 32px; height: 32px; }
-.head-actions > [data-account], .head-actions .acct { width: 36px; }
-.head-actions > [data-account] { margin-left: 5px; }
-
 /* ---------- Khung chat: chừa khoảng trống dưới ô nhập ---------- */
 .chat-input { padding: 14px 16px 16px; }
 
