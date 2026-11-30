@@ -4,6 +4,7 @@ const C = require('../lib/content');
 const M = require('../lib/market');
 const Lunar = require('../public/js/lunar');
 const { extract } = require('../lib/intent');
+const H = require('../lib/html');
 const { altarSection } = require('./altar');
 const { BRAND, layout, icon, crumbs, pageHero, sectionHead, productCard, supplierCard, needTag, dateVN, WEEKDAY, LUNAR_MONTH, reportButton, regionInline, ritualImg, articleImg, esc, vnd } = require('./ui');
 
@@ -241,7 +242,7 @@ ${filtering ? `<section class="section"><div class="wrap">
   ${sectionHead('Danh mục nghi lễ', 'Chủ đề')}
   <div class="grid3">${TOPICS.map(([, t, img, href, d]) => `<a class="topic" href="${href}"><div class="img"><img src="/img/${img}.jpg" alt="" loading="lazy"></div><h3>${t}</h3><p>${d}</p></a>`).join('')}</div>
 </div></section>
-<section class="section" style="padding-top:0"><div class="wrap">
+<section class="section" style="padding-top:48px"><div class="wrap">
   ${sectionHead('Tất cả nghi lễ', `${c.rituals.length} dịp lễ có hướng dẫn`)}
   <div class="grid3">${c.rituals.map(ritualCard).join('')}</div>
 </div></section>`}
@@ -349,12 +350,15 @@ async function articleDetail(req, url, slug) {
   const a = (await C.cachedSelect('articles', { eq: { status: 'published' }, order: '-published_at' })).find((x) => x.slug === slug) || null;
   if (!a) return null;
   const c = await C.catalog();
-  const related = c.rituals.filter((r) => a.body.toLowerCase().includes(r.name.split(' (')[0].toLowerCase().replace('cúng ', ''))).slice(0, 2);
+  const text = H.plainText(a.body).toLowerCase();
+  const related = c.rituals.filter((r) => text.includes(r.name.split(' (')[0].toLowerCase().replace('cúng ', ''))).slice(0, 2);
+  const sources = (Array.isArray(a.sources) ? a.sources : []).filter((x) => x && (x.title || x.url));
   const body = `${pageHero({ crumbs: [['/', 'Trang chủ'], ['/bai-viet', 'Câu chuyện văn hóa'], ['', a.title]], title: a.title, extra: `<p class="hero-meta">${esc(a.category)} · ${esc(a.author)} · cập nhật ${dateVN(a.updated_at)}${a.sponsored ? ' · Tài trợ' : ''}</p>` })}
   <div class="wrap"><div class="article" style="margin:0 auto;padding:40px 0 64px">
   <div class="guide-hero-img"><img src="${articleImg(a)}" alt=""></div>
-  ${a.body.split('\n\n').map((p) => `<p>${esc(p)}</p>`).join('')}
-  <p class="source">Nguồn: bài viết mẫu, chờ biên tập viên bổ sung tài liệu tham khảo. ${reportButton('article', a.slug)}</p>
+  <div class="article-body">${H.articleHtml(a.body)}</div>
+  ${sources.length ? `<div class="article-sources"><h2>Nguồn tham khảo</h2><ul>${sources.map((x) => `<li>${x.url && /^https?:\/\//.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener nofollow">${esc(x.title || x.url)}</a>` : esc(x.title)}</li>`).join('')}</ul></div>` : ''}
+  <p class="source">${sources.length ? 'Thấy thông tin chưa đúng?' : 'Nguồn: bài viết mẫu, chờ biên tập viên bổ sung tài liệu tham khảo.'} ${reportButton('article', a.slug)}</p>
   ${related.length ? `<div class="fcard tinted" style="margin-top:24px"><h3>Chuẩn bị cho dịp này</h3>${related.map((r) => `<a class="saved-row" style="background:var(--cream)" href="/tim-kiem?loai=${r.slug}"><span>${esc(r.name)}</span><span class="arr">Lên kế hoạch →</span></a>`).join('')}</div>` : ''}
   </div></div>`;
   return layout({ title: a.title, desc: a.excerpt, path: '/nghi-le', body });
@@ -390,7 +394,17 @@ async function marketplace(req, url) {
     ${f.q ? `<input type="hidden" name="tu-khoa" value="${esc(f.q)}">` : ''}
     <fieldset><legend>Danh mục</legend>${M.CATEGORIES.map(([k, t]) => `<label class="check"><input type="checkbox" name="dm" value="${k}"${f.cats.includes(k) ? ' checked' : ''}> ${t}</label>`).join('')}</fieldset>
     <fieldset><legend>Khu vực</legend><label class="check"><input type="radio" name="khu-vuc" value=""${!f.province ? ' checked' : ''}> Tất cả</label>${M.PROVINCES.map((p) => `<label class="check"><input type="radio" name="khu-vuc" value="${esc(p)}"${f.province === p ? ' checked' : ''}> ${esc(p)}</label>`).join('')}</fieldset>
-    <fieldset><legend>Khoảng giá (đồng)</legend><div class="price-row"><input type="number" name="gia-tu" min="0" step="50000" placeholder="Từ" value="${f.min || ''}" aria-label="Giá từ"><input type="number" name="gia-den" min="0" step="50000" placeholder="Đến" value="${f.max || ''}" aria-label="Giá đến"></div></fieldset>
+    <fieldset><legend>Khoảng giá</legend>${(() => {
+      const MAX = 10000000;
+      const lo = Math.min(Math.max(0, f.min || 0), MAX), hi = Math.min(f.max || MAX, MAX);
+      const fmt = (v) => vnd(v);
+      return `<div class="price-range" data-price-range data-max="${MAX}">
+        <div class="pr-values"><output data-lo>${fmt(lo)}</output><span aria-hidden="true">–</span><output data-hi>${fmt(hi)}${hi >= MAX ? '' : ''}</output></div>
+        <div class="pr-track"><span class="pr-fill" style="left:${(lo / MAX) * 100}%;right:${100 - (hi / MAX) * 100}%"></span>
+          <input type="range" name="gia-tu" min="0" max="${MAX}" step="50000" value="${lo}" aria-label="Giá thấp nhất" aria-valuetext="${fmt(lo)}">
+          <input type="range" name="gia-den" min="0" max="${MAX}" step="50000" value="${hi}" aria-label="Giá cao nhất" aria-valuetext="${fmt(hi)}"></div>
+        <div class="pr-scale" aria-hidden="true"><span>0đ</span><span>10 triệu đ</span></div></div>`;
+    })()}</fieldset>
     <fieldset><legend>Mâm cúng</legend><label class="check"><input type="radio" name="an" value=""${!f.diet ? ' checked' : ''}> Tất cả</label><label class="check"><input type="radio" name="an" value="chay"${f.diet === 'chay' ? ' checked' : ''}> Chay</label><label class="check"><input type="radio" name="an" value="man"${f.diet === 'man' ? ' checked' : ''}> Mặn</label></fieldset>
     <fieldset><legend>Nhà cung cấp</legend><label class="check"><input type="checkbox" name="xac-minh" value="1"${f.verified ? ' checked' : ''}> Chỉ nhà cung cấp đã xác minh</label></fieldset>
     <div class="filters-actions"><button class="btn block" type="submit">Áp dụng bộ lọc</button><a class="btn light block" href="/marketplace">Xóa lọc</a></div>

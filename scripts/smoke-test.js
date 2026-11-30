@@ -12,7 +12,7 @@ const PAGES = [
   '/gio-hang', '/don-hang', '/chia-se/demo-chia-se', '/dang-nhap', '/dang-ky', '/cua-toi', '/ke-hoach',
   '/ke-hoach/11111111-1111-4111-8111-111111111111', '/tai-khoan', '/hop-tac', '/ho-tro', '/gioi-thieu', '/chinh-sach/dieu-khoan',
   '/ban-hang', '/ban-hang/cua-hang', '/admin', '/admin/don-hang', '/admin/san-pham', '/admin/nha-cung-cap', '/admin/hop-tac',
-  '/admin/noi-dung', '/admin/le-vat', '/admin/nguoi-dung', '/robots.txt', '/api/health',
+  '/admin/noi-dung', '/admin/bai-viet', '/admin/bai-viet/moi', '/admin/bai-viet/1', '/admin/le-vat', '/admin/nguoi-dung', '/robots.txt', '/api/health',
 ];
 
 let failed = 0;

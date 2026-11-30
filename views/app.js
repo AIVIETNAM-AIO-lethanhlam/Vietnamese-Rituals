@@ -17,8 +17,9 @@ function shell({ title, path, page, nav, navTitle, head = '', hero, data, plain 
   return layout({ title, path, page, body, noindex: true, data });
 }
 
+const ARTICLE_CATS = ['Ý nghĩa nghi lễ', 'Phong tục vùng miền', 'Câu chuyện gia đình', 'Hướng dẫn chuẩn bị', 'Văn khấn & lễ nghi', 'Tin tức'];
 const SELLER = [['/ban-hang', 'Đơn hàng'], ['/ban-hang/cua-hang', 'Thông tin cửa hàng'], ['/ho-tro', 'Hỗ trợ']];
-const ADMIN = [['/admin', 'Tổng quan'], ['/admin/don-hang', 'Đơn hàng'], ['/admin/san-pham', 'Sản phẩm'], ['/admin/nha-cung-cap', 'Nhà cung cấp'], ['/admin/hop-tac', 'Yêu cầu hợp tác'], ['/admin/noi-dung', 'Nội dung nghi lễ'], ['/admin/le-vat', 'Bảng giá tham khảo'], ['/admin/nguoi-dung', 'Người dùng & báo cáo']];
+const ADMIN = [['/admin', 'Tổng quan'], ['/admin/don-hang', 'Đơn hàng'], ['/admin/san-pham', 'Sản phẩm'], ['/admin/nha-cung-cap', 'Nhà cung cấp'], ['/admin/hop-tac', 'Yêu cầu hợp tác'], ['/admin/noi-dung', 'Nội dung nghi lễ'], ['/admin/bai-viet', 'Bài viết'], ['/admin/le-vat', 'Bảng giá tham khảo'], ['/admin/nguoi-dung', 'Người dùng & báo cáo']];
 const adminData = () => ({ categories: CATEGORIES });
 
 async function calendar() {
@@ -62,6 +63,8 @@ const pages = {
   adminSuppliers: () => shell({ title: 'Nhà cung cấp', path: '/admin/nha-cung-cap', page: 'admin-suppliers', nav: ADMIN, navTitle: 'Quản trị', data: adminData() }),
   adminPartners: () => shell({ title: 'Yêu cầu hợp tác', path: '/admin/hop-tac', page: 'admin-partners', nav: ADMIN, navTitle: 'Quản trị' }),
   adminContent: () => shell({ title: 'Nội dung nghi lễ', path: '/admin/noi-dung', page: 'admin-content', nav: ADMIN, navTitle: 'Quản trị' }),
+  adminArticles: () => shell({ title: 'Bài viết', path: '/admin/bai-viet', page: 'admin-articles', nav: ADMIN, navTitle: 'Quản trị' }),
+  adminArticleEdit: () => shell({ title: 'Soạn bài viết', path: '/admin/bai-viet', page: 'admin-article-edit', nav: ADMIN, navTitle: 'Quản trị', data: { categories: ARTICLE_CATS } }),
   adminItems: () => shell({ title: 'Bảng giá tham khảo', path: '/admin/le-vat', page: 'admin-items', nav: ADMIN, navTitle: 'Quản trị' }),
   adminUsers: () => shell({ title: 'Người dùng & báo cáo', path: '/admin/nguoi-dung', page: 'admin-users', nav: ADMIN, navTitle: 'Quản trị' }),
 };
