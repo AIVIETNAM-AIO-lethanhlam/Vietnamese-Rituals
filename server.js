@@ -10,6 +10,7 @@ const db = require('./lib/db');
 const M = require('./lib/market');
 const mail = require('./lib/mail');
 const C = require('./lib/content');
+const assistant = require('./lib/assistant');
 const P = require('./views/public');
 const A = require('./views/app');
 
@@ -73,6 +74,7 @@ const ROUTES = [
   [/^\/van-khan\/([\w-]+)$/, (req, u, m) => P.prayerDetail(req, u, m[1])],
   [/^\/bai-viet$/, (req, u) => P.articles(req, u)],
   [/^\/bai-viet\/([\w-]+)$/, (req, u, m) => P.articleDetail(req, u, m[1])],
+  [/^\/hoi-dap$/, () => A.ask()],
   [/^\/lich$/, () => A.calendar()],
   [/^\/ke-hoach$/, () => A.plans()],
   [/^\/ke-hoach\/([\w-]+)$/, () => A.plans()],
@@ -105,12 +107,25 @@ const ROUTES = [
 ];
 // Đường dẫn cũ → trang mới (giữ link đã chia sẻ không bị hỏng)
 const REDIRECTS = {
-  '/hoi-dap': '/nghi-le', '/so-tay': '/cua-toi', '/so-tay/ke-hoach': '/ke-hoach', '/so-tay/nep-nha': '/cua-toi#nep-nha', '/so-tay/yeu-thich': '/cua-toi#yeu-thich',
+  '/so-tay': '/cua-toi', '/so-tay/ke-hoach': '/ke-hoach', '/so-tay/nep-nha': '/cua-toi#nep-nha', '/so-tay/yeu-thich': '/cua-toi#yeu-thich',
   '/le-vat': '/marketplace', '/nha-cung-cap': '/marketplace#nha-cung-cap', '/ban-hang/dang-ky': '/hop-tac', '/ban-hang/gian-hang': '/ban-hang/cua-hang', '/ban-hang/san-pham': '/ban-hang', '/admin/ai': '/admin',
 };
 
 // Bảng chỉ cho phép thao tác trong chế độ demo (mô phỏng API Supabase)
 const DEMO_TABLES = new Set(['profiles', 'family_profiles', 'family_members', 'events', 'event_overrides', 'plans', 'plan_items', 'share_links', 'favorites', 'suppliers', 'supplier_products', 'orders', 'order_items', 'order_events', 'partner_requests', 'content_reports', 'audit_log', 'rituals', 'ritual_variants', 'variant_items', 'offering_items', 'price_reference', 'prayers', 'articles', 'reminders', 'cart_items']);
+
+// Giới hạn số câu hỏi trợ lý mỗi ngày (giữ trong bộ nhớ, đủ cho bản demo; khởi động lại thì đếm lại)
+const CHAT_DAILY_LIMIT = Number(process.env.CHAT_DAILY_LIMIT) || 40;
+const chatCount = new Map();
+function chatQuota(key, factor = 1) {
+  const day = new Date().toISOString().slice(0, 10);
+  const c = chatCount.get(key);
+  const n = c && c.day === day ? c.n + 1 : 1;
+  if (n > CHAT_DAILY_LIMIT * factor) return false;
+  chatCount.set(key, { day, n });
+  if (chatCount.size > 5000) for (const [k, v] of chatCount) if (v.day !== day) chatCount.delete(k);
+  return true;
+}
 
 async function api(req, res, url) {
   const p = url.pathname;
@@ -146,6 +161,18 @@ async function api(req, res, url) {
     const info = await db.rpc('order_notify_info', { p_order_id: String(b.id) });
     if (!info) return json(res, 404, { error: 'Không thấy đơn' });
     return send(res, 200, mail.orderEmailHtml(info, `http://${req.headers.host}`));
+  }
+  if (p === '/api/chat') {
+    // Trợ lý lên kế hoạch: chỉ cho người đã đăng nhập, mỗi tài khoản tối đa CHAT_DAILY_LIMIT câu/ngày
+    const user = await db.authUser(typeof b.token === 'string' ? b.token : null);
+    if (!user) return json(res, 401, { error: 'Vui lòng đăng nhập để dùng trợ lý.' });
+    if (!chatQuota(user.id) || !chatQuota('ip:' + ip, 3)) return json(res, 429, { error: 'Bạn đã hỏi nhiều câu trong hôm nay. Vui lòng quay lại vào ngày mai nhé.' });
+    try {
+      return json(res, 200, await assistant.chat(b.messages));
+    } catch (e) {
+      console.error('[trợ lý]', e.message);
+      return json(res, 400, { error: e.message === 'Thiếu câu hỏi' ? 'Bạn hãy nhập câu hỏi.' : 'Trợ lý đang bận, bạn thử lại sau ít phút nhé.' });
+    }
   }
   if (p === '/api/report') {
     await db.rpc('report_content', { p_target_type: String(b.type || ''), p_target_id: String(b.id || ''), p_reason: String(b.reason || ''), p_detail: String(b.detail || '') }).catch(() => {});

@@ -258,6 +258,7 @@
       document.title = (mode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập') + ' – Nghi Lễ Việt';
       el.innerHTML = `<div class="auth-wrap"><div class="auth-card">
         <h1>${mode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập'}</h1>
+        ${next === '/hoi-dap' ? '<div class="note auth-why">Đăng nhập hoặc tạo tài khoản miễn phí để dùng <strong>Trợ lý lên kế hoạch</strong>.</div>' : ''}
         <div class="auth-tabs" role="tablist"><button type="button" role="tab" aria-selected="${mode === 'login'}" data-mode="login">Đăng nhập</button><button type="button" role="tab" aria-selected="${mode === 'signup'}" data-mode="signup">Tạo tài khoản</button></div>
         ${window.App.CFG.demo ? '<div class="note">Bản chạy thử dùng tài khoản demo có sẵn dữ liệu mẫu.</div><button class="btn auth-submit" data-demo-in>Vào bằng tài khoản demo</button>' : `
         ${mode === 'signup' ? signupForm : loginForm}
@@ -1734,6 +1735,146 @@
       if (r) { await API.update('content_reports', { eq: { id: r.dataset.rep } }, { status: r.dataset.st }); render(); }
     });
     el.addEventListener('change', async (e) => { const s = e.target.closest('[data-role]'); if (s) { await API.update('profiles', { eq: { id: s.dataset.role } }, { role: s.value }); toast('Đã đổi vai trò'); } });
+  };
+
+  // ================= Trợ lý hỏi đáp lên kế hoạch =================
+  // Chỉ dành cho người đã đăng nhập. Lịch sử trò chuyện lưu trên trình duyệt theo từng tài khoản.
+  /** Định dạng câu trả lời: chỉ hỗ trợ ### tiêu đề, gạch đầu dòng, danh sách số và **đậm** (đã thoát HTML trước) */
+  function chatMd(text) {
+    const inline = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[\s(])\*([^*\s][^*]*)\*(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
+    const out = [];
+    let list = null;
+    const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
+    for (const raw of String(text || '').replace(/\r/g, '').split('\n')) {
+      const line = raw.trim();
+      let m;
+      if (!line) { close(); continue; }
+      if ((m = line.match(/^#{1,6}\s+(.*)$/))) { close(); out.push(`<h4>${inline(m[1].replace(/\*\*/g, ''))}</h4>`); continue; }
+      if ((m = line.match(/^[-*•]\s+(.*)$/))) { if (list !== 'ul') { close(); out.push('<ul>'); list = 'ul'; } out.push(`<li>${inline(m[1])}</li>`); continue; }
+      if ((m = line.match(/^\d+[.)]\s+(.*)$/))) { if (list !== 'ol') { close(); out.push('<ol>'); list = 'ol'; } out.push(`<li>${inline(m[1])}</li>`); continue; }
+      close();
+      out.push(`<p>${inline(line)}</p>`);
+    }
+    close();
+    return out.join('');
+  }
+
+  Pages.ask = async () => {
+    const el = app();
+    if (!Auth.user) { location.replace('/dang-nhap?next=' + encodeURIComponent('/hoi-dap')); return; }
+    const KEY = 'nlv-chat-' + Auth.user.id;
+    const SAMPLES = [
+      'Tôi sắp làm giỗ ông nội, ở miền Nam, khoảng 5 người, ngân sách 700.000 đồng và muốn chuẩn bị mâm cúng đơn giản.',
+      'Cúng Rằm tháng này ở Hà Nội cho 4 người, khoảng 500 nghìn thì chuẩn bị gì?',
+      'Nhà mình sắp về nhà mới ở Đà Nẵng, 10 người, ngân sách 2 triệu.',
+      'Cúng đầy tháng cho bé cần những gì, ngân sách 1,5 triệu?',
+    ];
+    let msgs = [];
+    try { msgs = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { msgs = []; }
+    let busy = false;
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(msgs.slice(-40))); } catch (e) { /* bộ nhớ đầy */ } };
+    const planKey = (p) => (p ? [p.ritual.slug, p.region, p.diet, p.level, p.people, p.budget, p.total].join('|') : '');
+    const name = (Auth.user.display_name || '').trim().split(/\s+/).pop() || 'bạn';
+
+    const planCard = (p, i) => {
+      const over = p.status === 'duoi-muc-toi-thieu';
+      const pct = p.budget ? Math.min(100, Math.round((p.total / p.budget) * 100)) : 0;
+      const groups = {};
+      p.items.forEach((it) => (groups[it.group_name] = groups[it.group_name] || []).push(it));
+      return `<div class="chat-plan">
+        <div class="cp-head"><div><span class="cp-label">Kế hoạch tạm tính</span><h3>${esc(p.ritual.name)}</h3><p class="small">${esc(p.region_name)} · ${p.diet === 'chay' ? 'Cúng chay' : 'Cúng mặn'} · ${p.people} người (${p.trays} mâm) · mức ${p.level === 'don-gian' ? 'đơn giản' : 'đầy đủ'}</p></div>
+          <div class="cp-total"><strong>${vnd(p.total)}</strong><span>${p.budget ? `/ ngân sách ${vnd(p.budget)}` : 'chưa đặt ngân sách'}</span></div></div>
+        ${p.budget ? `<div class="cp-bar${over ? ' over' : ''}" role="img" aria-label="Đã dùng ${pct}% ngân sách"><span style="width:${over ? 100 : pct}%"></span></div><p class="small cp-note">${over ? `Các món bắt buộc cần tối thiểu ${vnd(p.min_cost)}, đang thiếu ${vnd(p.shortfall)}.` : `Còn dư ${vnd(p.budget - p.total)}.`}</p>` : ''}
+        <details class="cp-items"><summary>Xem ${p.items.length} món lễ vật</summary>
+          ${Object.entries(groups).map(([g, list]) => `<div class="cp-group"><span>${esc(g)}</span><ul>${list.map((it) => `<li><span>${esc(it.name)} <em>${it.qty} ${esc(it.unit)}</em></span><b>${vnd(it.total)}</b></li>`).join('')}</ul></div>`).join('')}
+        </details>
+        ${p.products.length ? `<div class="cp-products"><span class="small">Đặt sẵn trên Marketplace</span>${p.products.map((x) => `<a href="/san-pham/${esc(x.slug)}">${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : ''}<span>${esc(x.name)}<b>từ ${vnd(x.price)}</b></span></a>`).join('')}</div>` : ''}
+        <div class="cp-actions"><button class="btn small" type="button" data-save-plan="${i}">Lưu thành kế hoạch</button><a class="btn small quiet" href="${esc(p.detail_url)}">Xem hướng dẫn chi tiết</a>${p.prayer ? `<a class="btn small quiet" href="/van-khan/${esc(p.prayer.slug)}">${esc(p.prayer.title)}</a>` : ''}</div>
+      </div>`;
+    };
+    const bubble = (m, i) => {
+      if (m.role === 'user') return `<div class="chat-msg me"><div class="bubble">${esc(m.content).replace(/\n/g, '<br>')}</div></div>`;
+      const prev = msgs.slice(0, i).reverse().find((x) => x.role === 'assistant' && x.plan);
+      const showPlan = m.plan && planKey(m.plan) !== planKey(prev && prev.plan);
+      return `<div class="chat-msg bot"><span class="chat-ava" aria-hidden="true">NL</span><div class="bot-body"><div class="bubble${m.error ? ' err' : ''}">${chatMd(m.content)}</div>${showPlan ? planCard(m.plan, i) : ''}${m.model && !m.error ? `<span class="chat-src">${m.model === 'mẫu soạn sẵn' ? 'Trả lời theo mẫu soạn sẵn (chưa bật AI)' : 'Trả lời bởi ' + esc(m.model)} · giá tham khảo, có thể khác thực tế</span>` : ''}</div></div>`;
+    };
+
+    el.innerHTML = `<div class="wrap chat-page">
+      <section class="chat-box" aria-label="Trò chuyện với trợ lý">
+        <div class="chat-top"><div><strong>Trợ lý Nghi Lễ Việt</strong><span class="small">Gợi ý lễ vật, chi phí và các bước chuẩn bị</span></div><button class="btn small quiet" type="button" data-new>Cuộc trò chuyện mới</button></div>
+        <div class="chat-log" aria-live="polite"></div>
+        <form class="chat-input" data-ask-form>
+          <label class="sr-only" for="ask-q">Câu hỏi của bạn</label>
+          <textarea id="ask-q" name="q" rows="1" maxlength="1000" placeholder="Ví dụ: Tôi sắp làm giỗ ông nội ở miền Nam, 5 người, ngân sách 700.000 đồng…"></textarea>
+          <button class="btn" type="submit" aria-label="Gửi câu hỏi">Gửi</button>
+        </form>
+        <p class="chat-foot small">Nhấn Enter để gửi, Shift + Enter để xuống dòng. Nội dung mang tính tham khảo, hãy giữ theo nếp nhà bạn.</p>
+      </section>
+      <aside class="chat-side">
+        <div class="panel"><h3>Hỏi sao cho rõ</h3><ul class="small"><li>Dịp lễ: giỗ, Rằm, mùng Một, nhập trạch, khai trương, đầy tháng…</li><li>Vùng miền: Bắc, Trung hay Nam</li><li>Số người dự và ngân sách</li><li>Cúng mặn hay chay, đơn giản hay đầy đủ</li></ul><p class="small">Có thể hỏi tiếp để chỉnh, ví dụ "đổi thành 8 người" hoặc "nếu cúng chay thì sao?".</p></div>
+        <div class="panel tint"><h3>Lưu lại để dùng</h3><p class="small">Bấm <strong>Lưu thành kế hoạch</strong> dưới mỗi gợi ý để có checklist mua sắm, chia sẻ cho người nhà và theo dõi trong <a href="/ke-hoach">Kế hoạch của tôi</a>.</p></div>
+      </aside>
+    </div>`;
+    const log = $('.chat-log', el), form = $('[data-ask-form]', el), ta = $('#ask-q', el), sendBtn = $('button[type=submit]', form);
+
+    function render() {
+      if (!msgs.length) {
+        log.innerHTML = `<div class="chat-welcome"><span class="chat-ava big" aria-hidden="true">NL</span><h2>Chào ${esc(name)}, bạn sắp chuẩn bị dịp lễ nào?</h2><p>Kể cho mình dịp lễ, vùng miền, số người và ngân sách. Mình sẽ lên danh sách lễ vật, chi phí và các bước chuẩn bị.</p>
+          <div class="chat-samples">${SAMPLES.map((q) => `<button type="button" data-sample>${esc(q)}</button>`).join('')}</div></div>`;
+      } else {
+        log.innerHTML = msgs.map(bubble).join('') + (busy ? '<div class="chat-msg bot"><span class="chat-ava" aria-hidden="true">NL</span><div class="bubble typing" aria-label="Trợ lý đang soạn trả lời"><i></i><i></i><i></i></div></div>' : '');
+      }
+      // Câu trả lời mới: cuộn tới đầu câu trả lời (đọc từ trên xuống), còn lại cuộn xuống cuối
+      const last = log.lastElementChild;
+      if (!busy && last && last.classList.contains('bot') && msgs.length) log.scrollTop = Math.max(0, last.offsetTop - 12 - (last.previousElementSibling ? last.previousElementSibling.offsetHeight + 16 : 0));
+      else log.scrollTop = log.scrollHeight;
+    }
+    const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; };
+
+    async function ask(q) {
+      q = q.trim();
+      if (!q || busy) return;
+      msgs.push({ role: 'user', content: q });
+      busy = true; sendBtn.disabled = true; ta.value = ''; grow();
+      render();
+      try {
+        const token = await window.App.accessToken();
+        const history = msgs.filter((m) => !m.error).slice(-12).map((m) => ({ role: m.role, content: m.content }));
+        const r = await post('/api/chat', { token, messages: history });
+        msgs.push({ role: 'assistant', content: r.reply, plan: r.plan || null, model: r.model });
+      } catch (e) {
+        msgs.push({ role: 'assistant', content: e.message || 'Trợ lý đang bận, bạn thử lại sau ít phút nhé.', error: true });
+      }
+      busy = false; sendBtn.disabled = false;
+      save(); render(); ta.focus({ preventScroll: true });
+    }
+
+    form.addEventListener('submit', (e) => { e.preventDefault(); ask(ta.value); });
+    ta.addEventListener('input', grow);
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(ta.value); } });
+    el.addEventListener('click', async (e) => {
+      const s = e.target.closest('[data-sample]');
+      if (s) return ask(s.textContent);
+      if (e.target.closest('[data-new]')) {
+        if (msgs.length && !(await dialog('Bắt đầu cuộc trò chuyện mới?', '<p>Cuộc trò chuyện hiện tại sẽ bị xóa khỏi trình duyệt. Các kế hoạch bạn đã lưu vẫn còn.</p>', [{ label: 'Hủy', value: null }, { label: 'Bắt đầu mới', value: 'ok', primary: true }])).value) return;
+        msgs = []; save(); render(); ta.focus({ preventScroll: true });
+        return;
+      }
+      const b = e.target.closest('[data-save-plan]');
+      if (b) {
+        const p = msgs[Number(b.dataset.savePlan)]?.plan;
+        if (!p) return;
+        b.disabled = true; b.textContent = 'Đang lưu…';
+        try {
+          const plan = await createPlanFrom({ title: `${p.ritual.name} – ${p.people} người`, ritual_id: p.ritual.id, variant_id: p.variant_id, region: p.region, diet: p.diet, level: p.level, people: p.people, budget: p.budget, notes: 'Tạo từ Trợ lý hỏi đáp', items: p.items });
+          toast('Đã lưu vào Kế hoạch của tôi');
+          b.outerHTML = `<a class="btn small" href="/ke-hoach/${esc(plan.id)}">Mở kế hoạch đã lưu</a>`;
+        } catch (er) { b.disabled = false; b.textContent = 'Lưu thành kế hoạch'; toast(er.message || 'Chưa lưu được, thử lại nhé'); }
+      }
+    });
+    render();
+    const pre = qs('q');
+    if (pre) { history.replaceState(null, '', '/hoi-dap'); ask(pre); } else if (matchMedia('(min-width: 861px)').matches) ta.focus({ preventScroll: true });
   };
 
   window.Pages = Pages;

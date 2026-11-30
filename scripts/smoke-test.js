@@ -12,7 +12,7 @@ const PAGES = [
   '/gio-hang', '/don-hang', '/chia-se/demo-chia-se', '/dang-nhap', '/dang-ky', '/cua-toi', '/ke-hoach',
   '/ke-hoach/11111111-1111-4111-8111-111111111111', '/tai-khoan', '/hop-tac', '/ho-tro', '/gioi-thieu', '/chinh-sach/dieu-khoan',
   '/ban-hang', '/ban-hang/cua-hang', '/admin', '/admin/don-hang', '/admin/san-pham', '/admin/nha-cung-cap', '/admin/hop-tac',
-  '/admin/noi-dung', '/admin/bai-viet', '/admin/bai-viet/moi', '/admin/bai-viet/1', '/admin/le-vat', '/admin/nguoi-dung', '/robots.txt', '/api/health',
+  '/admin/noi-dung', '/admin/bai-viet', '/admin/bai-viet/moi', '/admin/bai-viet/1', '/admin/le-vat', '/admin/nguoi-dung', '/hoi-dap', '/robots.txt', '/api/health',
 ];
 
 let failed = 0;
@@ -70,13 +70,32 @@ async function httpTests() {
       ok('trang lạ → 404');
     } catch (e) { bad('404', e); }
     // Chuyển hướng từ đường dẫn cũ
-    for (const [from, to] of [['/so-tay', '/cua-toi'], ['/hoi-dap', '/']]) {
+    for (const [from, to] of [['/so-tay', '/cua-toi'], ['/le-vat', '/marketplace']]) {
       try {
         const res = await fetch(BASE + from, { redirect: 'manual' });
         assert.ok([301, 302].includes(res.status), `HTTP ${res.status}`);
         ok(`${from} → chuyển hướng ${res.headers.get('location')}`);
       } catch (e) { bad('chuyển hướng ' + from, e); }
     }
+    // Trợ lý hỏi đáp: hiểu câu hỏi, ghép kế hoạch từ bảng giá, không vượt ngân sách; ngoài chủ đề thì từ chối
+    try {
+      const ask = (messages) => fetch(BASE + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages }) }).then(async (r) => ({ ok: r.ok, j: await r.json() }));
+      const r = await ask([{ role: 'user', content: 'Tôi sắp làm giỗ ông nội, ở miền Nam, khoảng 5 người, ngân sách 700.000 đồng và muốn chuẩn bị mâm cúng đơn giản.' }]);
+      assert.ok(r.ok && r.j.plan, 'có kế hoạch');
+      const p = r.j.plan;
+      assert.deepStrictEqual([p.ritual.slug, p.region, p.people, p.budget, p.level], ['cung-gio', 'nam', 5, 700000, 'don-gian']);
+      assert.ok(p.total > 0 && p.total <= 700000 && r.j.reply.length > 50, 'tổng trong ngân sách');
+      ok(`trợ lý: giỗ miền Nam 5 người 700k → ${p.items.length} món, ${p.total}đ`);
+      const r2 = await ask([{ role: 'user', content: 'Cúng rằm ở Hà Nội 4 người' }, { role: 'assistant', content: '...' }, { role: 'user', content: 'đổi thành 8 người, cúng chay' }]);
+      assert.ok(r2.j.plan && r2.j.plan.people === 8 && r2.j.plan.region === 'bac' && r2.j.plan.ritual.slug === 'mung-mot-ram', 'hỏi tiếp giữ ngữ cảnh');
+      ok('trợ lý: câu hỏi nối tiếp giữ ngữ cảnh');
+      const r3 = await ask([{ role: 'user', content: 'xem tử vi năm nay giúp tôi' }]);
+      assert.ok(r3.ok && !r3.j.plan, 'không lập kế hoạch');
+      ok('trợ lý: từ chối câu hỏi bói toán');
+      const r4 = await ask([]);
+      assert.strictEqual(r4.ok, false);
+      ok('trợ lý: thiếu câu hỏi → báo lỗi');
+    } catch (e) { bad('trợ lý', e); }
     // Đặt hàng (demo): giá lấy từ CSDL, tự tách đơn theo nhà cung cấp
     try {
       const rpc = (name, args) => fetch(BASE + '/api/demo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'rpc', name, args }) }).then(async (r) => ({ ok: r.ok, j: await r.json() }));

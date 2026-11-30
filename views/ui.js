@@ -124,6 +124,7 @@ ${db.DEMO ? '<div class="demo-bar">Bản chạy thử với dữ liệu mẫu �
   </div>
 </header>
 <main id="main">${body}</main>
+${/^\/(hoi-dap|dang-nhap|dang-ky|admin|ban-hang)/.test(path) ? '' : `<a class="ask-fab" href="/hoi-dap" data-ask-link>${icon('chat')}<span>Hỏi trợ lý</span></a>`}
 <footer class="site-footer">
   <div class="wrap">
     <div class="cols">

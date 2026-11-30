@@ -62,7 +62,7 @@ async function home() {
     </div>
     <div class="planner-foot"><span class="small">Bạn có thể chỉnh sửa thông tin và cá nhân hóa kết quả ở bước sau.</span><button class="btn" type="submit">Lên kế hoạch nghi lễ</button></div>
   </form>
-  <div class="hero-under"><a class="btn light" href="/nghi-le">Khám phá phong tục</a><span>Không yêu cầu đăng nhập khi tìm hiểu nghi lễ</span></div>
+  <div class="hero-under"><a class="btn light" href="/nghi-le">Khám phá phong tục</a><span>Không yêu cầu đăng nhập khi tìm hiểu nghi lễ</span><a class="btn light" href="/hoi-dap" data-ask-link>${icon('chat')} Hỏi trợ lý lên kế hoạch</a></div>
 </div></section>
 
 <section class="section"><div class="wrap">

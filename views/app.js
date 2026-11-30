@@ -45,7 +45,17 @@ async function mine() {
   });
 }
 
+async function ask() {
+  const c = await C.catalog();
+  return shell({
+    title: 'Trợ lý lên kế hoạch', path: '/hoi-dap', page: 'ask', plain: true,
+    hero: { crumbs: [['/', 'Trang chủ'], ['', 'Trợ lý lên kế hoạch']], title: 'Hỏi đáp lên kế hoạch', lede: 'Kể cho trợ lý dịp lễ bạn sắp làm, vùng miền, số người và ngân sách. Trợ lý gợi ý lễ vật, chi phí và các bước chuẩn bị theo bảng giá tham khảo của Nghi Lễ Việt.', compact: true },
+    data: { rituals: c.rituals.map((r) => ({ slug: r.slug, name: r.name })) },
+  });
+}
+
 const pages = {
+  ask,
   calendar,
   plans,
   mine,

@@ -48,6 +48,17 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
 - Trang admin chỉ hiện **đơn đã giao dịch**: đang giao, giao thành công hoặc đã thanh toán.
 - Khách xem ở **Của tôi → Đơn hàng của tôi** với 3 tab: Tất cả / Đang mua / Đã thanh toán.
 
+## Trợ lý hỏi đáp lên kế hoạch (`/hoi-dap`)
+
+- Khung chat cho **người đã đăng nhập**. Chưa đăng nhập thì nút "Hỏi trợ lý" (nút nổi góc phải mọi trang, nút trên trang chủ) dẫn qua trang đăng nhập / tạo tài khoản, xong quay lại trợ lý.
+- Ví dụ: *"Tôi sắp làm giỗ ông nội, ở miền Nam, khoảng 5 người, ngân sách 700.000 đồng và muốn chuẩn bị mâm cúng đơn giản."* → trợ lý trả lời danh sách lễ vật, chi phí so với ngân sách, các bước chuẩn bị, lưu ý; kèm **thẻ kế hoạch** (bấm *Lưu thành kế hoạch* để thành checklist trong Kế hoạch của tôi) và mâm đặt sẵn trên Marketplace. Hỏi tiếp được ("đổi thành 8 người", "nếu cúng chay thì sao?").
+- **Có căn cứ, không bịa giá:** câu hỏi được đọc bằng quy tắc (`lib/intent.js`), danh sách lễ vật + giá lấy từ bảng giá tham khảo (`lib/content.js`, `lib/budget.js`); AI chỉ viết lời giải thích dựa trên số liệu đó (`lib/assistant.js`). Từ chối xem bói, tử vi, phong thủy.
+- **Mô hình AI miễn phí** (chỉ cần một khóa; có cả hai thì Gemini lỗi/hết lượt sẽ tự chuyển sang Groq):
+  - **Google Gemini** – tạo khóa miễn phí tại <https://aistudio.google.com/apikey>, đặt `GEMINI_API_KEY`. Mặc định dùng `gemini-flash-latest`, dự phòng `gemini-flash-lite-latest`; muốn chọn mẫu khác thì đặt `GEMINI_MODEL` (lấy đúng tên trong AI Studio).
+  - **Groq** – tạo khóa miễn phí tại <https://console.groq.com/keys>, đặt `GROQ_API_KEY`. Mặc định `openai/gpt-oss-120b`, dự phòng `llama-3.3-70b-versatile`; đổi bằng `GROQ_MODEL`.
+  - Chưa có khóa nào (hoặc AI lỗi) → trả lời theo **mẫu soạn sẵn** từ cùng dữ liệu, web vẫn dùng được.
+- Giới hạn mặc định 40 câu hỏi/tài khoản/ngày (`CHAT_DAILY_LIMIT`). Lịch sử trò chuyện lưu trên trình duyệt theo từng tài khoản. Bản miễn phí của Gemini có thể dùng nội dung để cải thiện dịch vụ – không nhập thông tin nhạy cảm.
+
 ## Viết bài (Câu chuyện văn hóa)
 
 - Trang quản trị → **Bài viết** (`/admin/bai-viet`): danh sách, lọc theo trạng thái, nút **Viết bài mới**.
@@ -66,7 +77,7 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
 
 1. Đẩy thư mục này lên GitHub.
 2. Render → New → Blueprint → chọn repo (dùng `render.yaml`), hoặc New → Web Service: Runtime Node, Build `echo ok`, Start `node server.js`.
-3. Điền `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PUBLIC_URL` (địa chỉ web) và `RESEND_API_KEY`, `MAIL_FROM` để gửi email đơn hàng.
+3. Điền `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PUBLIC_URL` (địa chỉ web), `GEMINI_API_KEY` (và/hoặc `GROQ_API_KEY`) cho trợ lý, và `RESEND_API_KEY`, `MAIL_FROM` để gửi email đơn hàng.
 4. Gói Free của Render "ngủ" sau 15 phút không có truy cập, lần mở đầu chậm ~30–60 giây.
 
 ## Cấu trúc
@@ -76,7 +87,7 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
 | `server.js` | Máy chủ HTTP thuần Node, định tuyến các trang + API |
 | `views/` | Trang render phía máy chủ (`public.js`) và khung trang có dữ liệu riêng (`app.js`) |
 | `public/js/` | `lunar.js` (âm lịch Hồ Ngọc Đức), `app.js` (lõi: dữ liệu, đăng nhập, hộp thoại), `pages.js` (từng trang) |
-| `lib/` | `budget.js` (phân bổ ngân sách), `market.js` (sản phẩm, lọc, gợi ý), `mail.js` (email đơn hàng), `content.js`, `db.js` |
+| `lib/` | `budget.js` (phân bổ ngân sách), `market.js` (sản phẩm, lọc, gợi ý), `mail.js` (email đơn hàng), `assistant.js` + `intent.js` (trợ lý hỏi đáp), `content.js`, `db.js` |
 | `data/seed.js`, `data/catalog.js` | Dữ liệu mẫu (nghi lễ, nhà cung cấp, sản phẩm) |
 | `supabase/migrations/` | Schema, RLS, hàm RPC, dữ liệu mẫu |
 

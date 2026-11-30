@@ -561,6 +561,8 @@
     new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) { if (n.matches('input[type=date]')) prettyDate(n); else if (n.querySelector('input[type=date]')) enhanceDates(n); } }))).observe(document.body, { childList: true, subtree: true });
     enhanceSelects();
     Cart.badge();
+    // Trợ lý hỏi đáp chỉ dành cho người đã đăng nhập: chưa đăng nhập thì dẫn qua trang đăng nhập / tạo tài khoản
+    if (!Auth.user) $$('[data-ask-link]').forEach((a) => { a.href = '/dang-nhap?next=' + encodeURIComponent('/hoi-dap'); });
     // Báo thông tin chưa đúng
     $$('[data-report]').forEach((b) => b.addEventListener('click', async () => {
       const { value, form } = await dialog('Báo thông tin chưa đúng', `<div class="field"><label for="rp-reason">Vấn đề</label><select id="rp-reason" name="reason"><option>Thông tin chưa đúng</option><option>Thiếu khác biệt vùng miền / nếp nhà</option><option>Giá hoặc thông tin cửa hàng sai</option><option>Khác</option></select></div><div class="field"><label for="rp-detail">Chi tiết</label><textarea id="rp-detail" name="detail" rows="3"></textarea></div>`, [{ label: 'Hủy', value: null }, { label: 'Gửi', value: 'ok', primary: true }]);
