@@ -292,19 +292,42 @@
   // ---------- Hành vi chung trên mọi trang ----------
   // ---------- Giỏ hàng (lưu trên máy, đặt hàng mới gửi lên hệ thống) ----------
   const CART_KEY = 'nlv-cart';
+  const CART_OWNER = 'nlv-cart-owner';
+  const cartKey = (x) => `${x.product_id}|${x.option || ''}`;
   const Cart = {
     get() { try { return JSON.parse(localStorage.getItem(CART_KEY) || '[]'); } catch (e) { return []; } },
     save(list) { try { localStorage.setItem(CART_KEY, JSON.stringify(list)); } catch (e) { /* bộ nhớ trình duyệt bị chặn */ } Cart.badge(); },
+    // Ghi một dòng giỏ lên tài khoản (khi đã đăng nhập)
+    async _db(item, qty) {
+      if (!Auth.user) return;
+      const where = { eq: { user_id: Auth.user.id, product_id: item.product_id, option: item.option || '' } };
+      try {
+        if (!qty) { await API.remove('cart_items', where); return; }
+        const ex = await API.one('cart_items', where);
+        if (ex) await API.update('cart_items', { eq: { id: ex.id } }, { qty });
+        else await API.insert('cart_items', { product_id: item.product_id, option: item.option || '', qty });
+      } catch (e) { console.warn('[giỏ hàng]', e.message); }
+    },
     add(item) {
       const list = Cart.get();
-      const ex = list.find((x) => x.product_id === item.product_id && x.option === item.option);
+      const ex = list.find((x) => cartKey(x) === cartKey(item));
       if (ex) ex.qty = Math.min(99, ex.qty + item.qty); else list.push(item);
       Cart.save(list);
+      return Cart._db(item, (ex || item).qty);
     },
-    setQty(i, qty) { const list = Cart.get(); if (list[i]) { list[i].qty = Math.max(1, Math.min(99, qty)); Cart.save(list); } },
-    remove(i) { const list = Cart.get(); list.splice(i, 1); Cart.save(list); },
-    clear() { Cart.save([]); },
+    setQty(i, qty) { const list = Cart.get(); if (!list[i]) return; list[i].qty = Math.max(1, Math.min(99, qty)); Cart.save(list); return Cart._db(list[i], list[i].qty); },
+    remove(i) { const list = Cart.get(); const [it] = list.splice(i, 1); Cart.save(list); return it && Cart._db(it, 0); },
+    // Bỏ nhiều dòng một lúc (ví dụ các món vừa đặt hàng xong)
+    async removeKeys(keys) {
+      const set = new Set(keys);
+      const list = Cart.get();
+      const gone = list.filter((x) => set.has(cartKey(x)));
+      Cart.save(list.filter((x) => !set.has(cartKey(x))));
+      await Promise.all(gone.map((x) => Cart._db(x, 0)));
+    },
+    clear() { const list = Cart.get(); Cart.save([]); return Promise.all(list.map((x) => Cart._db(x, 0))); },
     count() { return Cart.get().reduce((s, x) => s + x.qty, 0); },
+    key: cartKey,
     badge() {
       const a = $('[data-cart-count]');
       if (!a) return;
@@ -312,6 +335,40 @@
       const n = Cart.count();
       if (n) a.insertAdjacentHTML('beforeend', `<span class="badge">${n > 99 ? '99+' : n}</span>`);
       a.setAttribute('aria-label', n ? `Giỏ hàng, ${n} sản phẩm` : 'Giỏ hàng');
+    },
+    // Đồng bộ với tài khoản: giỏ tạm (chưa đăng nhập) được gộp vào tài khoản, rồi lấy giỏ đầy đủ từ tài khoản về
+    async sync() {
+      let owner = null;
+      try { owner = localStorage.getItem(CART_OWNER); } catch (e) { owner = null; }
+      if (!Auth.user) {
+        if (owner) { Cart.save([]); try { localStorage.removeItem(CART_OWNER); } catch (e) { /* bỏ qua */ } } // đã đăng xuất: không để lộ giỏ của tài khoản cũ
+        return;
+      }
+      const uid = Auth.user.id;
+      try {
+        if (owner !== uid) {
+          const guest = owner ? [] : Cart.get();
+          for (const it of guest) {
+            const ex = await API.one('cart_items', { eq: { user_id: uid, product_id: it.product_id, option: it.option || '' } }).catch(() => null);
+            if (ex) await API.update('cart_items', { eq: { id: ex.id } }, { qty: Math.min(99, ex.qty + it.qty) });
+            else await API.insert('cart_items', { product_id: it.product_id, option: it.option || '', qty: it.qty });
+          }
+        }
+        const rows = await API.select('cart_items', { eq: { user_id: uid }, order: 'created_at' });
+        const ids = [...new Set(rows.map((r) => r.product_id))];
+        const prods = ids.length ? await API.select('supplier_products', { in: { id: ids } }) : [];
+        const supIds = [...new Set(prods.map((p) => p.supplier_id))];
+        const sups = supIds.length ? await API.select('suppliers', { in: { id: supIds } }) : [];
+        const P = Object.fromEntries(prods.map((p) => [p.id, p]));
+        const S = Object.fromEntries(sups.map((x) => [x.id, x]));
+        const list = rows.filter((r) => P[r.product_id]).map((r) => {
+          const p = P[r.product_id];
+          const opt = (p.options || []).find((o) => o.name === r.option);
+          return { product_id: p.id, slug: p.slug, name: p.name, option: r.option, price: opt ? opt.price : p.price_low, qty: r.qty, image: (p.images || [])[0] || null, supplier_id: p.supplier_id, supplier_name: S[p.supplier_id]?.name || 'Nhà cung cấp', unit: p.unit, available: p.status === 'approved' && p.in_stock !== false };
+        });
+        Cart.save(list);
+        try { localStorage.setItem(CART_OWNER, uid); } catch (e) { /* bỏ qua */ }
+      } catch (e) { console.warn('[giỏ hàng]', e.message); }
     },
   };
   async function accessToken() {
@@ -601,6 +658,7 @@
 
   document.addEventListener('DOMContentLoaded', async () => {
     await Auth.init().catch(() => null);
+    Cart.ready = Cart.sync();
     initCommon();
     renderAccountSlot();
     initNotifications().catch(() => null);

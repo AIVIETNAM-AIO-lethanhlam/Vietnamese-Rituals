@@ -110,7 +110,7 @@ const REDIRECTS = {
 };
 
 // Bảng chỉ cho phép thao tác trong chế độ demo (mô phỏng API Supabase)
-const DEMO_TABLES = new Set(['profiles', 'family_profiles', 'family_members', 'events', 'event_overrides', 'plans', 'plan_items', 'share_links', 'favorites', 'suppliers', 'supplier_products', 'orders', 'order_items', 'order_events', 'partner_requests', 'content_reports', 'audit_log', 'rituals', 'ritual_variants', 'variant_items', 'offering_items', 'price_reference', 'prayers', 'articles', 'reminders']);
+const DEMO_TABLES = new Set(['profiles', 'family_profiles', 'family_members', 'events', 'event_overrides', 'plans', 'plan_items', 'share_links', 'favorites', 'suppliers', 'supplier_products', 'orders', 'order_items', 'order_events', 'partner_requests', 'content_reports', 'audit_log', 'rituals', 'ritual_variants', 'variant_items', 'offering_items', 'price_reference', 'prayers', 'articles', 'reminders', 'cart_items']);
 
 async function api(req, res, url) {
   const p = url.pathname;

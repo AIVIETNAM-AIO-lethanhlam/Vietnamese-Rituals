@@ -357,9 +357,9 @@
 
 
   // ================= Dùng chung: đơn hàng =================
-  const ORDER_ST = { moi: 'Đơn mới', da_xac_nhan: 'Đã xác nhận', dang_giao: 'Đang giao hàng', hoan_thanh: 'Giao hàng thành công', da_huy: 'Đã hủy' };
-  const PAY_ST = { cod: 'Thanh toán khi nhận hàng', chuyen_khoan: 'Thanh toán chuyển khoản', da_thanh_toan: 'Đã thanh toán' };
-  const PAY_SHORT = { cod: 'Khi nhận hàng', chuyen_khoan: 'Chuyển khoản', da_thanh_toan: 'Đã thanh toán' };
+  const ORDER_ST = { moi: 'Đang xử lý', da_xac_nhan: 'Đã xác nhận', dang_giao: 'Đang giao hàng', hoan_thanh: 'Giao hàng thành công', da_huy: 'Đã hủy' };
+  const PAY_ST = { cod: 'Thanh toán khi nhận hàng', chuyen_khoan: 'Chuyển khoản – chờ thanh toán', da_thanh_toan: 'Đã thanh toán' };
+  const PAY_SHORT = { cod: 'Khi nhận hàng', chuyen_khoan: 'Chờ thanh toán', da_thanh_toan: 'Đã thanh toán' };
   const payPill = (p) => `<span class="pay-st ${p || 'cod'}">${PAY_SHORT[p] || PAY_SHORT.cod}</span>`;
   const evLabel = (st) => (st && st.startsWith('pay_') ? `Thanh toán: ${PAY_ST[st.slice(4)] || st}` : ORDER_ST[st] || st);
   // Đơn "đã giao dịch": đang giao, giao thành công hoặc đã thanh toán (quản trị chỉ theo dõi các đơn này)
@@ -500,8 +500,13 @@
       e.preventDefault();
       const act = e.submitter ? e.submitter.value : 'cart';
       const opt = ($('[name=option]:checked', form) || {}).value || p.options[0].name;
-      App.Cart.add({ product_id: p.id, slug: p.slug, name: p.name, option: opt, price: price(), qty: Math.max(1, Math.min(99, Number(qty.value) || 1)), image: p.image, supplier_id: p.supplier_id, supplier_name: p.supplier_name, unit: p.unit });
-      if (act === 'buy') { location.href = '/gio-hang'; return; }
+      const added = App.Cart.add({ product_id: p.id, slug: p.slug, name: p.name, option: opt, price: price(), qty: Math.max(1, Math.min(99, Number(qty.value) || 1)), image: p.image, supplier_id: p.supplier_id, supplier_name: p.supplier_name, unit: p.unit });
+      if (act === 'buy') {
+        // "Mua ngay": vào giỏ với đúng món này được chọn sẵn
+        try { sessionStorage.setItem('nlv-cart-pick', JSON.stringify([App.Cart.key({ product_id: p.id, option: opt })])); } catch (x) { /* bỏ qua */ }
+        Promise.resolve(added).finally(() => { location.href = '/gio-hang'; });
+        return;
+      }
       toast('Đã thêm vào giỏ hàng');
     });
   };
@@ -537,71 +542,144 @@
   // ================= Giỏ hàng và đặt hàng =================
   Pages.cart = async () => {
     const el = app();
+    el.innerHTML = '<div class="wrap" style="padding-top:40px;padding-bottom:40px"><p class="muted">Đang tải giỏ hàng…</p></div>';
+    await (App.Cart.ready || Promise.resolve());
+    // Món đang chọn để thanh toán – chỉ được thuộc MỘT nhà cung cấp
+    let picked = new Set();
+    try { picked = new Set(JSON.parse(sessionStorage.getItem('nlv-cart-pick') || '[]')); sessionStorage.removeItem('nlv-cart-pick'); } catch (e) { picked = new Set(); }
+    const K = App.Cart.key;
+    const pickedSupplier = () => { const it = App.Cart.get().find((x) => picked.has(K(x))); return it ? it.supplier_id : null; };
+    const prune = () => { const keys = new Set(App.Cart.get().map(K)); picked = new Set([...picked].filter((k) => keys.has(k))); };
+    // Mặc định chọn sẵn toàn bộ món của nhà cung cấp đầu tiên
+    if (!picked.size) { const first = App.Cart.get().find((x) => x.available !== false); if (first) App.Cart.get().filter((x) => x.supplier_id === first.supplier_id && x.available !== false).forEach((x) => picked.add(K(x))); }
+    const u = Auth.user || {};
+    const tmr = new Date(); tmr.setDate(tmr.getDate() + 1);
+    let form = { customer_name: u.display_name || '', phone: u.phone || '', address: '', deliver_on: isoDate(tmr), deliver_time: '', note: '', payment: 'cod' };
+    const keepForm = () => { const f = $('[data-checkout]', el); if (f) form = { ...form, ...formData(f) }; };
     const render = () => {
+      keepForm();
+      prune();
       const list = App.Cart.get();
       if (!list.length) {
-        el.innerHTML = '<div class="wrap" style="padding-top:56px;padding-bottom:72px"><div class="empty-f"><h3>Giỏ hàng đang trống</h3><p>Chọn lễ vật, mâm cúng từ các nhà cung cấp đã xác minh.</p><a class="btn" href="/marketplace">Mở Marketplace</a></div></div>';
+        el.innerHTML = '<div class="wrap" style="padding:56px 0 72px"><div class="empty-f"><h3>Giỏ hàng đang trống</h3><p>Chọn lễ vật, mâm cúng từ các nhà cung cấp đã xác minh.</p><a class="btn" href="/marketplace">Mở Marketplace</a></div></div>';
         return;
       }
-      const groups = {};
-      list.forEach((x, i) => (groups[x.supplier_id] = groups[x.supplier_id] || { name: x.supplier_name, rows: [] }).rows.push([x, i]));
-      const total = list.reduce((s, x) => s + x.price * x.qty, 0);
-      const u = Auth.user || {};
-      const tmr = new Date(); tmr.setDate(tmr.getDate() + 1);
+      const groups = [];
+      list.forEach((x, i) => { let g = groups.find((y) => y.id === x.supplier_id); if (!g) groups.push((g = { id: x.supplier_id, name: x.supplier_name, rows: [] })); g.rows.push([x, i]); });
+      const sel = list.filter((x) => picked.has(K(x)));
+      const supId = pickedSupplier();
+      const supName = sel.length ? sel[0].supplier_name : '';
+      const total = sel.reduce((s2, x) => s2 + x.price * x.qty, 0);
+      const count = sel.reduce((s2, x) => s2 + x.qty, 0);
       el.innerHTML = `<div class="wrap"><div class="cart-layout">
-        <div>${Object.values(groups).map((g) => `<section class="cart-group"><div class="cart-group-head"><span>Nhà cung cấp: <strong>${esc(g.name)}</strong></span><span class="small muted">${g.rows.length} sản phẩm</span></div>
-          ${g.rows.map(([x, i]) => `<div class="cart-item"><img src="${esc(x.image || '/img/sp-trai-cay.jpg')}" alt=""><div><h3><a href="/san-pham/${esc(x.slug)}">${esc(x.name)}</a></h3><div class="opt">${esc(x.option)} · ${vnd(x.price)} / ${esc(x.unit || 'phần')}</div></div>
-            <span class="qty"><button type="button" data-q="${i}" data-d="-1" aria-label="Giảm số lượng ${esc(x.name)}">−</button><input type="number" min="1" max="99" value="${x.qty}" data-qi="${i}" aria-label="Số lượng ${esc(x.name)}"><button type="button" data-q="${i}" data-d="1" aria-label="Tăng số lượng ${esc(x.name)}">+</button></span>
-            <div style="display:flex;align-items:center;gap:4px"><span class="line-total">${vnd(x.price * x.qty)}</span><button class="rm" type="button" data-rm="${i}" aria-label="Bỏ ${esc(x.name)} khỏi giỏ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div></div>`).join('')}</section>`).join('')}
-          <p class="small muted">Đơn có sản phẩm của nhiều nhà cung cấp sẽ được tách thành nhiều đơn; mỗi nhà cung cấp tự giao phần của mình.</p></div>
+        <div>
+          <p class="cart-rule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg><span>Mỗi lần đặt hàng chỉ thanh toán được sản phẩm của <strong>một nhà cung cấp</strong>. Bạn có thể chọn cả shop hoặc từng món; các shop còn lại vẫn nằm trong giỏ để đặt sau.</span></p>
+          ${groups.map((g) => {
+            const avail = g.rows.filter(([x]) => x.available !== false);
+            const nPick = avail.filter(([x]) => picked.has(K(x))).length;
+            const all = avail.length && nPick === avail.length;
+            const other = supId != null && supId !== g.id;
+            const sub = g.rows.reduce((s2, [x]) => s2 + x.price * x.qty, 0);
+            return `<section class="cart-group${other ? ' is-other' : ''}${nPick ? ' is-active' : ''}" aria-label="Sản phẩm của ${esc(g.name)}">
+            <div class="cart-group-head">
+              <label class="cg-check"><input type="checkbox" data-pick-group="${g.id}"${all ? ' checked' : ''}${nPick && !all ? ' data-mixed="1"' : ''}${avail.length ? '' : ' disabled'}><span>Chọn cả shop</span></label>
+              <span class="cg-name">${esc(g.name)}</span>
+              <span class="small muted cg-meta">${g.rows.length} sản phẩm · ${vnd(sub)}</span>
+              ${other ? `<button class="btn small light cg-switch" type="button" data-switch="${g.id}">Thanh toán shop này</button>` : ''}
+            </div>
+            ${g.rows.map(([x, i]) => `<div class="cart-item${picked.has(K(x)) ? ' picked' : ''}${x.available === false ? ' off' : ''}">
+              <label class="ci-check"><input type="checkbox" data-pick="${esc(K(x))}"${picked.has(K(x)) ? ' checked' : ''}${x.available === false ? ' disabled' : ''} aria-label="Chọn ${esc(x.name)} (${esc(x.option)}) để thanh toán"></label>
+              <img src="${esc(x.image || '/img/sp-trai-cay.jpg')}" alt="">
+              <div><h3><a href="/san-pham/${esc(x.slug)}">${esc(x.name)}</a></h3><div class="opt">${esc(x.option)} · ${vnd(x.price)} / ${esc(x.unit || 'phần')}</div>${x.available === false ? '<div class="small warn-text">Tạm ngừng bán – bỏ khỏi giỏ hoặc chọn món khác</div>' : ''}</div>
+              <span class="qty"><button type="button" data-q="${i}" data-d="-1" aria-label="Giảm số lượng ${esc(x.name)}">−</button><input type="number" min="1" max="99" value="${x.qty}" data-qi="${i}" aria-label="Số lượng ${esc(x.name)}"><button type="button" data-q="${i}" data-d="1" aria-label="Tăng số lượng ${esc(x.name)}">+</button></span>
+              <div style="display:flex;align-items:center;gap:4px"><span class="line-total">${vnd(x.price * x.qty)}</span><button class="rm" type="button" data-rm="${i}" aria-label="Bỏ ${esc(x.name)} khỏi giỏ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div></div>`).join('')}</section>`;
+          }).join('')}
+        </div>
         <aside class="summary-card fcard"><h3>Thông tin giao hàng</h3>
+          <div class="pay-for${sel.length ? '' : ' empty'}">${sel.length ? `<span class="small muted">Đang thanh toán cho</span><strong>${esc(supName)}</strong><span class="small">Đã chọn ${sel.length} món (${count} sản phẩm)</span>` : '<span class="small">Chưa chọn sản phẩm nào. Tích vào món hoặc “Chọn cả shop” để thanh toán.</span>'}</div>
           <form data-checkout novalidate>
-            <div class="field"><label for="ck-name">Họ tên người nhận</label><input id="ck-name" name="customer_name" required autocomplete="name" value="${esc(u.display_name || '')}"></div>
-            <div class="field"><label for="ck-phone">Số điện thoại</label><input id="ck-phone" name="phone" type="tel" required autocomplete="tel" value="${esc(u.phone || '')}"></div>
-            <div class="field"><label for="ck-addr">Địa chỉ giao hàng</label><textarea id="ck-addr" name="address" rows="2" required autocomplete="street-address"></textarea></div>
-            <div class="row"><div class="field"><label for="ck-day">Ngày nhận</label><input id="ck-day" name="deliver_on" type="date" min="${isoDate(today())}" value="${isoDate(tmr)}"></div>
-              <div class="field"><label for="ck-time">Khung giờ</label><select id="ck-time" name="deliver_time"><option>Sáng (6:00 – 10:00)</option><option>Trưa (10:00 – 13:00)</option><option>Chiều (13:00 – 17:00)</option><option>Tối (17:00 – 20:00)</option></select></div></div>
-            <div class="field"><label for="ck-note">Ghi chú cho nhà cung cấp</label><textarea id="ck-note" name="note" rows="2" placeholder="Ví dụ: gọi trước khi giao, mâm cúng giỗ ông nội"></textarea></div>
+            <div class="field"><label for="ck-name">Họ tên người nhận</label><input id="ck-name" name="customer_name" required autocomplete="name" value="${esc(form.customer_name)}"></div>
+            <div class="field"><label for="ck-phone">Số điện thoại</label><input id="ck-phone" name="phone" type="tel" required autocomplete="tel" value="${esc(form.phone)}"></div>
+            <div class="field"><label for="ck-addr">Địa chỉ giao hàng</label><textarea id="ck-addr" name="address" rows="2" required autocomplete="street-address">${esc(form.address)}</textarea></div>
+            <div class="row"><div class="field"><label for="ck-day">Ngày nhận</label><input id="ck-day" name="deliver_on" type="date" min="${isoDate(today())}" value="${esc(form.deliver_on)}"></div>
+              <div class="field"><label for="ck-time">Khung giờ</label><select id="ck-time" name="deliver_time">${['Sáng (6:00 – 10:00)', 'Trưa (10:00 – 13:00)', 'Chiều (13:00 – 17:00)', 'Tối (17:00 – 20:00)'].map((t) => `<option${form.deliver_time === t ? ' selected' : ''}>${t}</option>`).join('')}</select></div></div>
+            <div class="field"><label for="ck-note">Ghi chú cho nhà cung cấp</label><textarea id="ck-note" name="note" rows="2" placeholder="Ví dụ: gọi trước khi giao, mâm cúng giỗ ông nội">${esc(form.note)}</textarea></div>
             <fieldset class="pay-choose"><legend>Cách thanh toán</legend>
-              <label class="pay-opt"><input type="radio" name="payment" value="cod" checked><span><strong>Thanh toán khi nhận hàng</strong><small>Trả tiền mặt cho người giao</small></span></label>
-              <label class="pay-opt"><input type="radio" name="payment" value="chuyen_khoan"><span><strong>Chuyển khoản</strong><small>Shop gửi số tài khoản khi gọi xác nhận đơn</small></span></label></fieldset>
-            <div class="line"><span>Tạm tính</span><span>${vnd(total)}</span></div>
+              <label class="pay-opt"><input type="radio" name="payment" value="cod"${form.payment !== 'chuyen_khoan' ? ' checked' : ''}><span><strong>Thanh toán khi nhận hàng</strong><small>Trả tiền mặt cho người giao</small></span></label>
+              <label class="pay-opt"><input type="radio" name="payment" value="chuyen_khoan"${form.payment === 'chuyen_khoan' ? ' checked' : ''}><span><strong>Chuyển khoản</strong><small>Shop gửi số tài khoản khi gọi xác nhận đơn</small></span></label></fieldset>
+            <div class="line"><span>Tạm tính (${count} sản phẩm)</span><span>${vnd(total)}</span></div>
             <div class="line"><span>Phí giao</span><span>Nhà cung cấp báo khi xác nhận</span></div>
             <div class="grand"><span>Tổng cộng</span><strong>${vnd(total)}</strong></div>
             <p class="small muted" style="margin:8px 0 12px">Nhà cung cấp gọi xác nhận trước khi giao.</p>
             <p class="form-error small" role="alert" hidden></p>
-            <button class="btn block" type="submit">${Auth.user ? 'Đặt hàng' : 'Đăng nhập để đặt hàng'}</button>
+            <button class="btn block" type="submit"${sel.length ? '' : ' disabled'}>${!Auth.user ? 'Đăng nhập để đặt hàng' : sel.length ? `Đặt hàng · ${vnd(total)}` : 'Chọn sản phẩm để đặt hàng'}</button>
           </form></aside></div></div>`;
+      $$('[data-mixed]', el).forEach((c) => (c.indeterminate = true));
     };
     render();
-    el.addEventListener('click', (e) => {
-      const q = e.target.closest('[data-q]');
-      if (q) { const it = App.Cart.get()[q.dataset.q]; App.Cart.setQty(Number(q.dataset.q), it.qty + Number(q.dataset.d)); return render(); }
-      const rm = e.target.closest('[data-rm]');
-      if (rm) { App.Cart.remove(Number(rm.dataset.rm)); toast('Đã bỏ khỏi giỏ'); render(); }
+    const pickSupplierOnly = (supplierId, keys) => {
+      const before = pickedSupplier();
+      const list = App.Cart.get();
+      if (before != null && before !== supplierId) {
+        picked = new Set();
+        toast(`Đã chuyển sang thanh toán cho ${list.find((x) => x.supplier_id === supplierId)?.supplier_name || 'shop này'} – mỗi lần chỉ một nhà cung cấp`, 4200);
+      }
+      keys.forEach((k) => picked.add(k));
+    };
+    el.addEventListener('change', async (e) => {
+      const one = e.target.closest('[data-pick]');
+      if (one) {
+        const it = App.Cart.get().find((x) => K(x) === one.dataset.pick);
+        if (one.checked) pickSupplierOnly(it.supplier_id, [K(it)]); else picked.delete(K(it));
+        return render();
+      }
+      const grp = e.target.closest('[data-pick-group]');
+      if (grp) {
+        const sid = App.Cart.get().find((x) => String(x.supplier_id) === grp.dataset.pickGroup)?.supplier_id;
+        const keys = App.Cart.get().filter((x) => x.supplier_id === sid && x.available !== false).map(K);
+        if (grp.checked) pickSupplierOnly(sid, keys); else keys.forEach((k) => picked.delete(k));
+        return render();
+      }
+      if (e.target.matches('[data-qi]')) { keepForm(); App.Cart.setQty(Number(e.target.dataset.qi), Number(e.target.value) || 1); render(); }
     });
-    el.addEventListener('change', (e) => { if (e.target.matches('[data-qi]')) { App.Cart.setQty(Number(e.target.dataset.qi), Number(e.target.value) || 1); render(); } });
+    el.addEventListener('click', (e) => {
+      const sw = e.target.closest('[data-switch]');
+      if (sw) {
+        const sid = App.Cart.get().find((x) => String(x.supplier_id) === sw.dataset.switch)?.supplier_id;
+        pickSupplierOnly(sid, App.Cart.get().filter((x) => x.supplier_id === sid && x.available !== false).map(K));
+        render();
+        $('.summary-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      const q = e.target.closest('[data-q]');
+      if (q) { keepForm(); const it = App.Cart.get()[q.dataset.q]; App.Cart.setQty(Number(q.dataset.q), it.qty + Number(q.dataset.d)); return render(); }
+      const rm = e.target.closest('[data-rm]');
+      if (rm) { keepForm(); const it = App.Cart.get()[rm.dataset.rm]; picked.delete(K(it)); App.Cart.remove(Number(rm.dataset.rm)); toast('Đã bỏ khỏi giỏ'); render(); }
+    });
     el.addEventListener('submit', async (e) => {
       if (!e.target.matches('[data-checkout]')) return;
       e.preventDefault();
       if (!Auth.user) { location.href = '/dang-nhap?next=/gio-hang'; return; }
-      const form = e.target;
-      const err = $('.form-error', form);
+      const f = e.target;
+      const err = $('.form-error', f);
       err.hidden = true;
-      const f = formData(form);
-      f.phone = String(f.phone || '').replace(/[\s.-]/g, '');
-      const problem = f.customer_name.trim().length < 2 ? 'Vui lòng nhập họ tên người nhận.' : !/^\+?[0-9]{9,14}$/.test(f.phone) ? 'Số điện thoại chưa đúng, vui lòng kiểm tra lại.' : f.address.trim().length < 6 ? 'Vui lòng nhập địa chỉ giao hàng đầy đủ.' : '';
+      const d = formData(f);
+      d.phone = String(d.phone || '').replace(/[\s.-]/g, '');
+      const sel = App.Cart.get().filter((x) => picked.has(K(x)));
+      const sups = new Set(sel.map((x) => x.supplier_id));
+      const problem = !sel.length ? 'Chọn ít nhất một sản phẩm để đặt hàng.' : sups.size > 1 ? 'Mỗi lần chỉ thanh toán được sản phẩm của một nhà cung cấp.' : d.customer_name.trim().length < 2 ? 'Vui lòng nhập họ tên người nhận.' : !/^\+?[0-9]{9,14}$/.test(d.phone) ? 'Số điện thoại chưa đúng, vui lòng kiểm tra lại.' : d.address.trim().length < 6 ? 'Vui lòng nhập địa chỉ giao hàng đầy đủ.' : '';
       if (problem) { err.textContent = problem; err.hidden = false; return; }
-      const btn = $('button[type=submit]', form);
+      const btn = $('button[type=submit]', f);
       btn.disabled = true;
       btn.textContent = 'Đang đặt hàng…';
       try {
-        const items = App.Cart.get().map((x) => ({ product_id: x.product_id, option: x.option, qty: x.qty }));
-        const res = await API.rpc('place_order', { p: { ...f, payment: f.payment === 'chuyen_khoan' ? 'chuyen_khoan' : 'cod', deliver_on: f.deliver_on || null, items } });
+        const items = sel.map((x) => ({ product_id: x.product_id, option: x.option, qty: x.qty }));
+        const res = await API.rpc('place_order', { p: { ...d, payment: d.payment === 'chuyen_khoan' ? 'chuyen_khoan' : 'cod', deliver_on: d.deliver_on || null, items } });
         const orders = Array.isArray(res) ? res : [];
         const token = await App.accessToken();
         post('/api/orders/notify', { order_ids: orders.map((o) => o.id), token }).catch(() => null);
-        App.Cart.clear();
+        // Chỉ bỏ các món vừa đặt; món của shop khác vẫn ở lại trong giỏ
+        await App.Cart.removeKeys(sel.map(K));
         location.href = '/don-hang?ma=' + encodeURIComponent(orders.map((o) => o.code).join(','));
       } catch (x) {
         err.textContent = x.message;
@@ -615,6 +693,7 @@
   // ================= Đặt hàng thành công =================
   Pages['order-done'] = async () => {
     const el = app();
+    await (App.Cart.ready || Promise.resolve());
     const codes = (qs('ma') || '').split(',').filter(Boolean);
     let orders = [];
     if (Auth.user && codes.length) orders = await API.select('orders', { in: { code: codes } }).catch(() => []);
@@ -622,6 +701,7 @@
     el.innerHTML = `<div class="wrap" style="padding-top:40px;padding-bottom:72px;max-width:760px">
       <div class="fcard" style="text-align:center;padding:32px"><h2 style="margin:0 0 6px">Đơn hàng đã được gửi đến nhà cung cấp</h2><p style="margin:0 0 6px">Mã đơn: <strong>${codes.map(esc).join(', ') || '—'}</strong></p><p class="small muted" style="margin:0">Nhà cung cấp nhận thông báo qua email và sẽ gọi xác nhận trước khi giao. Bạn theo dõi trạng thái trong <a href="/cua-toi#don-hang">Của tôi › Đơn hàng của tôi</a>.</p></div>
       ${orders.map((o) => `<div class="fcard" style="margin-top:16px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h3 style="margin:0">${esc(sups[o.supplier_id]?.name || 'Nhà cung cấp')}</h3>${ost(o.status)}</div><p class="small" style="margin:6px 0 0">${esc(o.code)} · ${vnd(o.total)} · giao ${esc(deliverText(o))} · ${esc(PAY_ST[o.payment_status] || '')}</p></div>`).join('')}
+      ${App.Cart.count() ? `<div class="fcard tinted" style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span>Giỏ hàng còn <strong>${App.Cart.count()} sản phẩm</strong> từ ${new Set(App.Cart.get().map((x) => x.supplier_id)).size} nhà cung cấp chưa đặt.</span><a class="btn small" href="/gio-hang">Thanh toán tiếp</a></div>` : ''}
       <div style="display:flex;gap:10px;justify-content:center;margin-top:24px"><a class="btn light" href="/marketplace">Tiếp tục mua</a><a class="btn" href="/cua-toi#don-hang">Xem đơn của tôi</a></div></div>`;
   };
 
@@ -668,7 +748,7 @@
     const ORDER_EMPTY = { all: 'Chưa có đơn hàng. Đơn đặt trên Marketplace sẽ hiện ở đây kèm trạng thái giao và thanh toán.', buying: 'Không có đơn nào đang mua. Đơn mới đặt, đang chuẩn bị hoặc đang giao sẽ hiện ở đây.', paid: 'Chưa có đơn nào đã thanh toán.' };
     const renderOrders = (tab) => {
       const list = orders.filter(ORDER_TABS[tab]);
-      $('[data-orders-list]').innerHTML = list.length ? `<div class="table-scroll"><table class="f-table"><thead><tr><th>Mã đơn</th><th>Ngày đặt</th><th>Nhà cung cấp</th><th>Nhận hàng</th><th>Tổng tiền</th><th>Giao hàng</th><th>Thanh toán</th></tr></thead><tbody>${list.map((o) => `<tr class="click" data-order="${o.id}" tabindex="0"><td><strong>${esc(o.code)}</strong></td><td>${dateVN(o.created_at)}</td><td>${esc(sups[o.supplier_id]?.name || '')}</td><td>${esc(deliverText(o))}</td><td>${vnd(o.total)}</td><td>${ost(o.status)}</td><td>${payPill(o.payment_status)}</td></tr>`).join('')}</tbody></table></div><p class="small muted" style="margin:10px 0 0">Bấm vào một đơn để xem chi tiết và lịch sử. Đơn còn “Đơn mới” có thể tự hủy.</p>` : `<p class="muted small">${ORDER_EMPTY[tab]}</p>`;
+      $('[data-orders-list]').innerHTML = list.length ? `<div class="table-scroll"><table class="f-table"><thead><tr><th>Mã đơn</th><th>Ngày đặt</th><th>Nhà cung cấp</th><th>Nhận hàng</th><th>Tổng tiền</th><th>Giao hàng</th><th>Thanh toán</th></tr></thead><tbody>${list.map((o) => `<tr class="click" data-order="${o.id}" tabindex="0"><td><strong>${esc(o.code)}</strong></td><td>${dateVN(o.created_at)}</td><td>${esc(sups[o.supplier_id]?.name || '')}</td><td>${esc(deliverText(o))}</td><td>${vnd(o.total)}</td><td>${ost(o.status)}</td><td>${payPill(o.payment_status)}</td></tr>`).join('')}</tbody></table></div><p class="small muted" style="margin:10px 0 0">Bấm vào một đơn để xem chi tiết và lịch sử. Đơn còn “Đang xử lý” có thể tự hủy.</p>` : `<p class="muted small">${ORDER_EMPTY[tab]}</p>`;
     };
     renderOrders(location.hash === '#da-thanh-toan' ? 'paid' : location.hash === '#dang-mua' ? 'buying' : 'all');
     $$('[data-otab]').forEach((b) => b.classList.toggle('on', b.dataset.otab === (location.hash === '#da-thanh-toan' ? 'paid' : location.hash === '#dang-mua' ? 'buying' : 'all')));
@@ -920,7 +1000,7 @@
     const ov = await API.rpc('seller_overview', { p_supplier_id: s.id }).catch(() => ({ by_status: {} }));
     const bs = ov.by_status || {};
     el.innerHTML = `<p class="small muted" style="margin:0 0 12px">Cửa hàng: <strong>${esc(s.name)}</strong> · email nhận đơn ${esc(s.email || 'chưa có')}</p>
-      <div class="kpis"><div class="kpi hot"><span>Đơn mới cần xác nhận</span><strong>${bs.moi || 0}</strong></div><div class="kpi"><span>Đang giao hàng</span><strong>${bs.dang_giao || 0}</strong></div><div class="kpi"><span>Chờ khách chuyển khoản</span><strong>${(ov.by_payment || {}).chuyen_khoan || 0}</strong></div><div class="kpi"><span>Doanh thu 30 ngày (đã thu / đã giao)</span><strong>${vnd(ov.revenue_30d || 0)}</strong></div></div>
+      <div class="kpis"><div class="kpi hot"><span>Đang xử lý (cần xác nhận)</span><strong>${bs.moi || 0}</strong></div><div class="kpi"><span>Đang giao hàng</span><strong>${bs.dang_giao || 0}</strong></div><div class="kpi"><span>Chờ thanh toán (chuyển khoản)</span><strong>${(ov.by_payment || {}).chuyen_khoan || 0}</strong></div><div class="kpi"><span>Doanh thu 30 ngày (đã thu / đã giao)</span><strong>${vnd(ov.revenue_30d || 0)}</strong></div></div>
       <div data-orders></div>`;
     await ordersBoard($('[data-orders]', el), { supplierId: s.id });
   };

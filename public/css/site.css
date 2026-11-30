@@ -776,3 +776,28 @@ select.mini-sel option { background: #fff; color: var(--ink); font-weight: 400; 
 .order-table .nowrap, .order-table td:nth-child(2) { white-space: nowrap; }
 .order-table select.mini-sel:not([multiple]) { min-width: 0; max-width: 200px; }
 .warn-text { color: #a3261b; }
+.pay-st.chuyen_khoan, select.mini-sel.pay.chuyen_khoan { background-color: #fbe7c2; color: #8a5a00; }
+
+/* ---------- Giỏ hàng: chọn món theo từng nhà cung cấp ---------- */
+.cart-rule { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 12px 14px; border-radius: 10px; background: #fff8ec; border: 1px solid #f1dfb0; font-size: 0.9rem; line-height: 1.5; color: var(--ink); }
+.cart-rule svg { width: 20px; height: 20px; flex: none; color: var(--copper); margin-top: 1px; }
+.cart-group { margin-bottom: 18px; border: 1px solid #ecdcb4; border-radius: 14px; background: #fffdf7; padding: 4px 16px 6px; transition: border-color 0.15s, opacity 0.15s; }
+.cart-group.is-active { border-color: var(--copper); box-shadow: 0 0 0 3px rgba(165, 75, 24, 0.12); }
+.cart-group.is-other { opacity: 0.72; }
+.cart-group.is-other:hover, .cart-group.is-other:focus-within { opacity: 1; }
+.cart-group .cart-group-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid #f1dfb0; }
+.cg-check { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 0.86rem; color: var(--muted); cursor: pointer; }
+.cg-check input, .ci-check input { width: 18px; height: 18px; accent-color: var(--copper); cursor: pointer; margin: 0; }
+.cg-name { font-weight: 700; color: var(--ink); }
+.cg-meta { margin-left: auto; }
+.cg-switch { min-height: 34px; }
+.cart-group .cart-item { grid-template-columns: 28px 72px minmax(0, 1fr) auto auto; }
+.cart-group .cart-item:last-child { border-bottom: 0; }
+.cart-item.off { opacity: 0.6; }
+.ci-check { display: flex; align-items: center; justify-content: center; margin: 0; cursor: pointer; }
+.pay-for { display: flex; flex-direction: column; gap: 2px; margin: 0 0 14px; padding: 12px 14px; border-radius: 10px; background: var(--cream-2); }
+.pay-for strong { font-size: 1.02rem; color: var(--copper-dark); }
+.pay-for.empty { background: #fff8ec; border: 1px dashed #e8d4a4; }
+.summary-card .btn[disabled] { opacity: 0.55; cursor: not-allowed; }
+@media (max-width: 640px) { .cart-group .cart-item { grid-template-columns: 24px 56px minmax(0, 1fr); } .cg-meta { margin-left: 0; width: 100%; } }
+.cart-group .cart-item img { width: 72px; height: 72px; }
