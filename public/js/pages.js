@@ -1796,7 +1796,7 @@
       if (m.role === 'user') return `<div class="chat-msg me"><div class="bubble">${esc(m.content).replace(/\n/g, '<br>')}</div></div>`;
       const prev = msgs.slice(0, i).reverse().find((x) => x.role === 'assistant' && x.plan);
       const showPlan = m.plan && planKey(m.plan) !== planKey(prev && prev.plan);
-      return `<div class="chat-msg bot"><span class="chat-ava" aria-hidden="true">NL</span><div class="bot-body"><div class="bubble${m.error ? ' err' : ''}">${chatMd(m.content)}</div>${showPlan ? planCard(m.plan, i) : ''}${m.model && !m.error ? `<span class="chat-src">${m.model === 'mẫu soạn sẵn' ? 'Trả lời theo mẫu soạn sẵn (chưa bật AI)' : 'Trả lời bởi ' + esc(m.model)} · giá tham khảo, có thể khác thực tế</span>` : ''}</div></div>`;
+      return `<div class="chat-msg bot"><span class="chat-ava" aria-hidden="true">NL</span><div class="bot-body"><div class="bubble${m.error ? ' err' : ''}">${chatMd(m.content)}</div>${showPlan ? planCard(m.plan, i) : ''}</div></div>`;
     };
 
     el.innerHTML = `<div class="wrap chat-page">
@@ -1808,7 +1808,6 @@
           <textarea id="ask-q" name="q" rows="1" maxlength="1000" placeholder="Ví dụ: Tôi sắp làm giỗ ông nội ở miền Nam, 5 người, ngân sách 700.000 đồng…"></textarea>
           <button class="btn" type="submit" aria-label="Gửi câu hỏi">Gửi</button>
         </form>
-        <p class="chat-foot small">Nhấn Enter để gửi, Shift + Enter để xuống dòng. Nội dung mang tính tham khảo, hãy giữ theo nếp nhà bạn.</p>
       </section>
       <aside class="chat-side">
         <div class="panel"><h3>Hỏi sao cho rõ</h3><ul class="small"><li>Dịp lễ: giỗ, Rằm, mùng Một, nhập trạch, khai trương, đầy tháng…</li><li>Vùng miền: Bắc, Trung hay Nam</li><li>Số người dự và ngân sách</li><li>Cúng mặn hay chay, đơn giản hay đầy đủ</li></ul><p class="small">Có thể hỏi tiếp để chỉnh, ví dụ "đổi thành 8 người" hoặc "nếu cúng chay thì sao?".</p></div>
