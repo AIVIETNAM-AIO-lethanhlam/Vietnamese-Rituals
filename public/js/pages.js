@@ -326,21 +326,94 @@
     if (!Auth.user) return loginPrompt(el);
     const u = Auth.user;
     const pref = JSON.parse(localStorage.getItem('remindPref') || '{"channel":"email","hour":"07:00","days":"7,1","monthly":false}');
-    const links = await API.select('share_links', { eq: { revoked: false } }).catch(() => []);
-    el.innerHTML = `<h1>Tài khoản</h1>
-      <form class="panel" data-profile><h3>Hồ sơ</h3><div class="row"><div class="field"><label for="pn">Tên hiển thị</label><input id="pn" name="display_name" value="${esc(u.display_name || '')}"></div><div class="field"><label>Email</label><input value="${esc(u.email || '')}" disabled></div></div>
-        <div class="row"><div class="field"><label for="pr">Vùng</label><select id="pr" name="region"><option value="">Chưa chọn</option>${Object.entries(REGION).map(([k, t]) => `<option value="${k}"${u.region === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div><div class="field"><label for="pv">Tỉnh / thành phố</label><input id="pv" name="province" value="${esc(u.province || '')}"><p class="hint">Để gợi ý cửa hàng gần bạn.</p></div></div><button class="btn" type="submit">Lưu hồ sơ</button></form>
-      <form class="panel" style="margin-top:16px" data-remind><h3>Nhắc nhở</h3><div class="row"><div class="field"><label for="rc">Kênh nhận nhắc</label><select id="rc" name="channel"><option value="email">Email</option><option value="push"${pref.channel === 'push' ? ' selected' : ''}>Thông báo trình duyệt</option></select></div><div class="field"><label for="rh">Giờ nhận</label><input id="rh" name="hour" type="time" value="${pref.hour}"></div><div class="field"><label for="rd">Mặc định nhắc trước (ngày)</label><input id="rd" name="days" value="${pref.days}"></div></div><label class="check"><input type="checkbox" name="monthly"${pref.monthly ? ' checked' : ''}> Nhắc mùng Một và ngày Rằm hằng tháng</label><p class="hint">Gửi email/thông báo tự động sẽ bật khi cấu hình dịch vụ gửi (xem README).</p><button class="btn quiet" type="submit">Lưu cài đặt nhắc</button></form>
+    const [links, hasPw, pending] = await Promise.all([API.select('share_links', { eq: { revoked: false } }).catch(() => []), Auth.hasPassword().catch(() => true), Auth.pendingEmail().catch(() => null)]);
+    if (qs('doi-email')) {
+      // Quay lại từ link xác nhận trong email
+      history.replaceState(null, '', '/tai-khoan');
+      Auth.rememberProfile({});
+      setTimeout(() => toast(pending ? 'Đã xác nhận một bước. Hãy bấm nốt link xác nhận trong email còn lại.' : 'Đã đổi email đăng nhập thành công.', 5000), 300);
+    }
+    el.innerHTML = `
+      <form class="panel" data-profile novalidate><h3>Hồ sơ</h3><div class="row"><div class="field"><label for="pn">Tên hiển thị</label><input id="pn" name="display_name" required maxlength="60" value="${esc(u.display_name || '')}"></div><div class="field"><label for="pp">Số điện thoại</label><input id="pp" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0901 234 567" value="${esc(u.phone || '')}"><p class="hint">Tự điền sẵn khi bạn đặt hàng.</p></div></div>
+        <div class="row"><div class="field"><label for="pr">Vùng</label><select id="pr" name="region"><option value="">Chưa chọn</option>${Object.entries(REGION).map(([k, t]) => `<option value="${k}"${u.region === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div><div class="field"><label for="pv">Tỉnh / thành phố</label><input id="pv" name="province" value="${esc(u.province || '')}"><p class="hint">Để gợi ý cửa hàng gần bạn.</p></div></div>
+        <p class="form-error small" role="alert" hidden></p><button class="btn" type="submit">Lưu hồ sơ</button></form>
+      <div class="panel" style="margin-top:16px" data-email-box><h3>Email đăng nhập</h3>
+        <div class="email-line"><div><strong>${esc(u.email || '')}</strong><p class="small muted" style="margin:2px 0 0">Dùng để đăng nhập và nhận thông báo.</p></div><button class="btn quiet" type="button" data-change-email>Đổi email</button></div>
+        ${pending ? `<p class="note" style="margin:12px 0 0">Đang chờ xác nhận email mới <strong>${esc(pending)}</strong>. Mở hộp thư và bấm link xác nhận để hoàn tất (có thể cần xác nhận ở cả email cũ). Trong lúc chờ, bạn vẫn đăng nhập bằng email hiện tại.</p>` : ''}
+      </div>
+      <form class="panel" style="margin-top:16px" data-remind><h3>Nhắc nhở</h3><div class="row"><div class="field"><label for="rc">Kênh nhận nhắc</label><select id="rc" name="channel"><option value="email">Email</option><option value="push"${pref.channel === 'push' ? ' selected' : ''}>Thông báo trình duyệt</option></select></div><div class="field"><label for="rh">Giờ nhận</label><input id="rh" name="hour" type="time" value="${pref.hour}"></div><div class="field"><label for="rd">Mặc định nhắc trước (ngày)</label><input id="rd" name="days" value="${pref.days}"></div></div><label class="check"><input type="checkbox" name="monthly"${pref.monthly ? ' checked' : ''}> Nhắc mùng Một và ngày Rằm hằng tháng</label><p class="hint">Nhắc qua email sẽ hoạt động khi tính năng gửi email của Nghi Lễ Việt được bật. Hiện lời nhắc hiển thị ở biểu tượng chuông trên đầu trang.</p><button class="btn quiet" type="submit">Lưu cài đặt nhắc</button></form>
+      <form class="panel" style="margin-top:16px" data-password novalidate><h3>${hasPw ? 'Đổi mật khẩu' : 'Đặt mật khẩu'}</h3>
+        <p class="small">${hasPw ? 'Nên đổi mật khẩu ngay sau lần đăng nhập đầu tiên nếu tài khoản do Nghi Lễ Việt cấp.' : 'Bạn đang đăng nhập bằng Google. Đặt thêm mật khẩu để đăng nhập được bằng email.'}</p>
+        <div class="row">
+          ${hasPw ? `<div class="field"><label for="pw-cur">Mật khẩu hiện tại</label><input id="pw-cur" name="current" type="password" autocomplete="current-password" required></div>` : ''}
+          <div class="field"><label for="pw-new">Mật khẩu mới</label><input id="pw-new" name="next" type="password" autocomplete="new-password" minlength="6" required><p class="hint">Ít nhất 6 ký tự.</p></div>
+          <div class="field"><label for="pw-new2">Nhập lại mật khẩu mới</label><input id="pw-new2" name="next2" type="password" autocomplete="new-password" required></div>
+        </div>
+        <p class="form-error small" role="alert" hidden></p>
+        <button class="btn" type="submit">${hasPw ? 'Đổi mật khẩu' : 'Đặt mật khẩu'}</button>
+      </form>
       <div class="panel" style="margin-top:16px"><h3>Quyền riêng tư</h3><p class="small">Theo Luật Bảo vệ dữ liệu cá nhân 2025, bạn có quyền xem, tải về và xóa dữ liệu của mình.</p><p class="small">Link chia sẻ đang mở: <strong>${links.length}</strong></p><div class="row"><button class="btn quiet" data-export>Tải toàn bộ dữ liệu (JSON)</button><button class="btn danger" data-wipe>Xóa toàn bộ dữ liệu gia đình</button></div></div>
-      <div class="row" style="margin-top:16px">${Auth.isEditor() ? '<a class="btn quiet" href="/admin">Trang quản trị</a>' : ''}<a class="btn quiet" href="/ban-hang">Trung tâm người bán</a><button class="btn quiet" data-out>Đăng xuất</button></div>`;
+      <div class="row" style="margin-top:16px">${Auth.isEditor() ? '<a class="btn quiet" href="/admin">Trang quản trị</a>' : ''}${u.role === 'seller' || Auth.isAdmin() ? '<a class="btn quiet" href="/ban-hang">Trung tâm người bán</a>' : ''}<button class="btn quiet" data-out>Đăng xuất</button></div>`;
     el.addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = formData(e.target);
-      if (e.target.matches('[data-profile]')) { await API.update('profiles', { eq: { id: u.id } }, { display_name: f.display_name, region: f.region || null, province: f.province || null }); toast('Đã lưu hồ sơ'); }
+      if (e.target.matches('[data-profile]')) {
+        const err = $('.form-error', e.target);
+        const fail = (m) => { err.textContent = m; err.hidden = false; };
+        err.hidden = true;
+        const name = (f.display_name || '').trim();
+        const phone = (f.phone || '').replace(/[^0-9+]/g, '');
+        if (!name) return fail('Vui lòng nhập tên hiển thị.');
+        if (phone && !/^\+?[0-9]{9,14}$/.test(phone)) return fail('Số điện thoại chưa đúng (9–14 chữ số).');
+        const patch = { display_name: name, phone: phone || null, region: f.region || null, province: f.province || null };
+        try { await API.update('profiles', { eq: { id: u.id } }, patch); } catch (x) { return fail(x.message || 'Chưa lưu được, vui lòng thử lại.'); }
+        Auth.rememberProfile(patch);
+        toast('Đã lưu hồ sơ');
+        return;
+      }
+      if (e.target.matches('[data-password]')) {
+        const form = e.target, err = $('.form-error', form), btn = $('button[type=submit]', form);
+        const fail = (m) => { err.textContent = m; err.hidden = false; };
+        err.hidden = true;
+        if (hasPw && !f.current) return fail('Vui lòng nhập mật khẩu hiện tại.');
+        if ((f.next || '').length < 6) return fail('Mật khẩu mới cần ít nhất 6 ký tự.');
+        if (f.next !== f.next2) return fail('Mật khẩu nhập lại chưa khớp.');
+        if (hasPw && f.next === f.current) return fail('Mật khẩu mới phải khác mật khẩu hiện tại.');
+        btn.disabled = true; btn.textContent = 'Đang lưu…';
+        try {
+          await Auth.changePassword(f.current, f.next);
+          form.reset();
+          toast('Đã đổi mật khẩu. Lần sau hãy đăng nhập bằng mật khẩu mới.', 4000);
+        } catch (x) { fail(x.message); }
+        btn.disabled = false; btn.textContent = hasPw ? 'Đổi mật khẩu' : 'Đặt mật khẩu';
+        return;
+      }
       if (e.target.matches('[data-remind]')) { localStorage.setItem('remindPref', JSON.stringify({ ...f, monthly: !!f.monthly })); if (f.channel === 'push' && 'Notification' in window) await Notification.requestPermission(); toast('Đã lưu cài đặt nhắc'); }
     });
     el.addEventListener('click', async (e) => {
       if (e.target.closest('[data-out]')) Auth.signOut();
+      if (e.target.closest('[data-change-email]')) {
+        const { value, form } = await dialog('Đổi email đăng nhập', `<p class="small">Chúng tôi sẽ gửi thư xác nhận tới email mới (có thể gửi cả tới email hiện tại). Email chỉ đổi sau khi bạn bấm link trong thư.</p>
+          <div class="field"><label for="ce-old">Email hiện tại</label><input id="ce-old" value="${esc(u.email || '')}" disabled></div>
+          <div class="field"><label for="ce-new">Email mới</label><input id="ce-new" name="email" type="email" required autocomplete="email" placeholder="ban@email.com"></div>`, [{ label: 'Hủy', value: null }, { label: 'Gửi thư xác nhận', value: 'ok', primary: true }]);
+        if (!value) return;
+        const email = (formData(form).email || '').trim().toLowerCase();
+        if (!/^\S+@\S+\.\S+$/.test(email)) return toast('Email chưa đúng định dạng.');
+        if (email === (u.email || '').toLowerCase()) return toast('Email mới trùng với email hiện tại.');
+        try {
+          const r = await Auth.changeEmail(email);
+          if (r && r.changed) {
+            // Hệ thống không yêu cầu xác nhận qua email: đổi xong ngay
+            Auth.rememberProfile({ email });
+            await dialog('Đã đổi email', `<p>Từ giờ bạn đăng nhập bằng <strong>${esc(email)}</strong>.</p>`, [{ label: 'Xong', value: null, primary: true }]);
+            location.reload();
+            return;
+          }
+          await dialog('Kiểm tra hộp thư', `<p>Đã gửi thư xác nhận tới <strong>${esc(email)}</strong>. Mở thư và bấm link xác nhận để hoàn tất.</p><p class="small muted">Nếu hệ thống yêu cầu, hãy xác nhận cả thư gửi tới email hiện tại. Không thấy thư? Xem mục Spam hoặc thử lại sau vài phút. Trong lúc chờ, bạn vẫn đăng nhập bằng email cũ.</p>`, [{ label: 'Đã hiểu', value: null, primary: true }]);
+          location.reload();
+        } catch (x) { toast(x.message, 5000); }
+        return;
+      }
       if (e.target.closest('[data-export]')) {
         const out = {};
         for (const t of ['profiles', 'family_profiles', 'family_members', 'events', 'plans', 'favorites']) out[t] = await API.select(t, { eq: t === 'profiles' ? { id: u.id } : { user_id: u.id } }).catch(() => []);

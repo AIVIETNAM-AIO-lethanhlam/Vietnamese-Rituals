@@ -925,3 +925,11 @@ select.mini-sel option { background: #fff; color: var(--ink); font-weight: 400; 
 .cal button.day.other, .cal button.day.other.hl-sys, .cal button.day.other.hl-fam, .cal button.day.other.hl-gov { background: #fff; color: #b5aba5; }
 .cal button.day.other .d, .cal button.day.other .l, .cal button.day.other .l.key, .cal button.day.other .label { color: #b5aba5 !important; opacity: 1; }
 .cal button.day.last-row { border-bottom: 0; }
+
+/* ---------- Trang Tài khoản: các ô trong cùng hàng thẳng nhau dù ô có dòng gợi ý ---------- */
+[data-profile] .row, [data-remind] .row, [data-password] .row { align-items: flex-start; }
+[data-password] .form-error { margin: 0 0 10px; }
+[data-remind] input[type=time] { width: 100%; }
+.email-line { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.email-line strong { color: var(--ink); font-size: 1.02rem; }
+[data-profile] .form-error { margin: 0 0 10px; }

@@ -3,7 +3,8 @@ services:
     name: nghi-le-viet
     runtime: node
     region: singapore
-    plan: free
+    # Gói 0.5 CPU / 512 MB (7 USD/tháng) – chạy liên tục, không "ngủ". Cần thẻ thanh toán trong Render → Billing.
+    plan: starter
     buildCommand: "echo 'Khong can build'"
     startCommand: node server.js
     healthCheckPath: /api/health

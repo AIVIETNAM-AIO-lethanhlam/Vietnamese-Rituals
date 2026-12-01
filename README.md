@@ -31,7 +31,7 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
    update public.profiles set role = 'admin' where email = 'email-cua-ban@gmail.com';
    ```
    Nhà cung cấp **không tự đăng ký**: họ gửi thông tin ở `/hop-tac`, admin tạo nhà cung cấp + tài khoản ở `/admin/hop-tac` hoặc `/admin/nha-cung-cap`.
-5. Toàn bộ migration `001` → `019` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
+5. Toàn bộ migration `001` → `020` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
 
 **Kiểm tra bảo mật (Supabase Advisors):** còn cảnh báo về các hàm RPC chạy quyền cao (SECURITY DEFINER) – đây là có chủ đích: hàm cho khách (gửi yêu cầu hợp tác, báo lỗi nội dung, danh sách chia sẻ bằng mã) tự kiểm tra đầu vào; hàm quản trị (tạo tài khoản, đổi trạng thái đơn, thống kê) tự kiểm tra quyền admin bên trong; đặt hàng lấy giá từ CSDL, không tin giá gửi lên. Nên bật thêm *Leaked password protection* trong Authentication → Settings.
 
@@ -47,6 +47,12 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
 - **Shop** (`/ban-hang`) và **admin** (`/admin/don-hang`) đổi cả hai trạng thái ngay trong bảng hoặc trong chi tiết đơn (hàm `update_order`, chỉ admin hoặc chủ shop của đơn đó). Mọi thay đổi ghi vào lịch sử đơn.
 - Trang admin chỉ hiện **đơn đã giao dịch**: đang giao, giao thành công hoặc đã thanh toán.
 - Khách xem ở **Của tôi → Đơn hàng của tôi** với 3 tab: Tất cả / Đang mua / Đã thanh toán.
+
+## Tài khoản và mật khẩu
+
+- Mọi tài khoản (khách, shop, admin) đổi được mật khẩu ở **Tài khoản → Đổi mật khẩu**: nhập mật khẩu hiện tại + mật khẩu mới (≥ 6 ký tự). Tài khoản đăng nhập bằng Google thấy mục **Đặt mật khẩu** (không cần mật khẩu cũ).
+- **Hồ sơ:** sửa tên, số điện thoại (tự điền khi đặt hàng), vùng, tỉnh. **Đổi email:** Tài khoản → Email đăng nhập → *Đổi email*; nếu Supabase bật xác nhận email thì phải bấm link trong thư (link quay về `/tai-khoan`), email trong hồ sơ tự cập nhật theo (migration `020`). Thư xác nhận dùng dịch vụ gửi thư mặc định của Supabase (giới hạn rất ít thư/giờ, có thể chỉ gửi tới email thành viên dự án) – khi chạy thật nên cấu hình SMTP riêng (Resend/Brevo) trong Supabase → Authentication → SMTP.
+- Shop quên mật khẩu: Admin vào Quản trị → Nhà cung cấp → *Đặt lại mật khẩu*.
 
 ## Nội dung nghi lễ 3 miền
 
@@ -85,7 +91,7 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
 1. Đẩy thư mục này lên GitHub.
 2. Render → New → Blueprint → chọn repo (dùng `render.yaml`), hoặc New → Web Service: Runtime Node, Build `echo ok`, Start `node server.js`.
 3. Điền `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PUBLIC_URL` (địa chỉ web), `GEMINI_API_KEY` (và/hoặc `GROQ_API_KEY`) cho trợ lý, và `RESEND_API_KEY`, `MAIL_FROM` để gửi email đơn hàng.
-4. Gói Free của Render "ngủ" sau 15 phút không có truy cập, lần mở đầu chậm ~30–60 giây.
+4. `render.yaml` đang đặt gói **starter** (0.5 CPU / 512 MB, 7 USD/tháng, không "ngủ"). Cần thêm thẻ ở Render → Billing trước khi deploy. Muốn quay về miễn phí thì đổi thành `plan: free` (gói Free "ngủ" sau 15 phút không có truy cập, lần mở đầu chậm ~30–60 giây).
 
 ## Cấu trúc
 

@@ -114,6 +114,54 @@
       const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + (next || '/cua-toi') } });
       if (error) throw new Error(error.message);
     },
+    /** Tài khoản có mật khẩu riêng không (đăng nhập bằng Google thì chưa có) */
+    async hasPassword() {
+      if (!sb) return true;
+      const { data } = await sb.auth.getSession();
+      const m = (data.session && data.session.user.app_metadata) || {};
+      return [...(m.providers || []), m.provider].includes('email');
+    },
+    /** Đổi mật khẩu: kiểm tra mật khẩu hiện tại (nếu có) rồi đặt mật khẩu mới */
+    async changePassword(current, next) {
+      if (!sb) throw new Error('Bản chạy thử dùng tài khoản demo nên không đổi được mật khẩu.');
+      const { data } = await sb.auth.getSession();
+      if (!data.session) throw new Error('Phiên đăng nhập đã hết, vui lòng đăng nhập lại.');
+      const email = data.session.user.email;
+      if (await this.hasPassword()) {
+        const { error } = await sb.auth.signInWithPassword({ email, password: current });
+        if (error) throw new Error(/invalid login/i.test(error.message) ? 'Mật khẩu hiện tại chưa đúng.' : error.message);
+      }
+      const { error } = await sb.auth.updateUser({ password: next });
+      if (error) {
+        if (/different|same/i.test(error.message)) throw new Error('Mật khẩu mới phải khác mật khẩu hiện tại.');
+        if (/weak|least|characters|short/i.test(error.message)) throw new Error('Mật khẩu mới chưa đủ mạnh: cần ít nhất 6 ký tự.');
+        if (/reauthenticat|nonce/i.test(error.message)) throw new Error('Vì lý do an toàn, hãy đăng xuất, đăng nhập lại rồi đổi mật khẩu.');
+        throw new Error(error.message);
+      }
+    },
+    /** Email mới đang chờ xác nhận (nếu có) */
+    async pendingEmail() {
+      if (!sb) return null;
+      const { data } = await sb.auth.getUser().catch(() => ({ data: {} }));
+      return (data && data.user && data.user.new_email) || null;
+    },
+    /** Đổi email đăng nhập: hệ thống gửi thư xác nhận, bấm link trong thư thì email mới mới có hiệu lực */
+    async changeEmail(email) {
+      if (!sb) throw new Error('Bản chạy thử dùng tài khoản demo nên không đổi được email.');
+      const { data, error } = await sb.auth.updateUser({ email }, { emailRedirectTo: location.origin + '/tai-khoan?doi-email=1' });
+      if (!error) return { changed: !!(data && data.user && data.user.email === email) };
+      if (/already|registered|exists/i.test(error.message)) throw new Error('Email này đã được một tài khoản khác sử dụng.');
+      if (/rate|limit|seconds|too many/i.test(error.message)) throw new Error('Hệ thống vừa gửi nhiều email, vui lòng thử lại sau ít phút.');
+      if (/invalid|format/i.test(error.message)) throw new Error('Email chưa đúng định dạng.');
+      if (/reauthenticat|nonce/i.test(error.message)) throw new Error('Vì lý do an toàn, hãy đăng xuất, đăng nhập lại rồi đổi email.');
+      throw new Error(error.message);
+    },
+    /** Cập nhật hồ sơ đang lưu tạm trên trình duyệt (tên hiển thị ở đầu trang đổi ngay) */
+    rememberProfile(patch) {
+      if (!this.user) return;
+      Object.assign(this.user, patch);
+      try { sessionStorage.removeItem('nlv-prof-' + this.user.id); } catch (e) { /* bỏ qua */ }
+    },
     async signOut() {
       try { Object.keys(sessionStorage).filter((k) => k.startsWith('nlv-prof-')).forEach((k) => sessionStorage.removeItem(k)); } catch (e) { /* bỏ qua */ }
       if (!sb) { localStorage.setItem('demoOut', '1'); location.href = '/'; return; }

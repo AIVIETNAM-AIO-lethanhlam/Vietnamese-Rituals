@@ -21,6 +21,13 @@ const bad = (name, e) => { failed++; console.log('  ✗', name, '-', e.message |
 
 function unitTests() {
   console.log('Đơn vị');
+  // Code chạy trên trình duyệt phải đúng cú pháp (lỗi ở đây làm mọi trang không tải được dữ liệu)
+  for (const f of ['public/js/app.js', 'public/js/pages.js', 'public/js/lunar.js']) {
+    try {
+      require('child_process').execFileSync(process.execPath, ['--check', path.join(__dirname, '..', f)], { stdio: 'pipe' });
+      ok('cú pháp ' + f);
+    } catch (e) { bad('cú pháp ' + f, { message: String(e.stderr || e.message).split('\n').slice(0, 4).join(' ') }); }
+  }
   const L = require('../public/js/lunar.js');
   try {
     // Tết Nguyên đán các năm (dương lịch)
