@@ -48,6 +48,46 @@ function unitTests() {
   } catch (e) { bad('ngân sách', e); }
 }
 
+async function contentTests() {
+  console.log('Nội dung nghi lễ 3 miền');
+  const { extract } = require('../lib/intent');
+  const C = require('../lib/content');
+  // [câu hỏi, nghi lễ, vùng, món phải có, món không được có]
+  const CASES = [
+    ['Cúng đưa ông Táo về trời của người Bắc chuẩn bị như thế nào?', 'ong-cong-ong-tao', 'bac', ['ca-chep', 'ngu-qua-bac'], ['ca-chep-giay', 'ngu-qua-nam']],
+    ['Cúng ông Táo ở Sài Gòn', 'ong-cong-ong-tao', 'nam', ['ca-chep-giay', 'ngu-qua-nam'], ['ngu-qua-bac']],
+    ['Mùng 1 Tết ngoài Bắc cúng gì', 'tet-nguyen-dan', 'bac', ['banh-chung', 'ga-luoc'], ['banh-tet']],
+    ['Mâm cỗ Tết miền Nam', 'tet-nguyen-dan', 'nam', ['banh-tet', 'thit-kho'], ['banh-chung']],
+    ['Cúng giao thừa ở Huế', 'cung-giao-thua', 'trung', ['banh-tet', 'thit-heo-luoc'], ['banh-chung']],
+    ['Giỗ bà nội ở Quảng Nam', 'cung-gio', 'trung', ['thit-heo-luoc', 'ngu-qua-trung'], ['ngu-qua-nam']],
+    ['Tết Đoan Ngọ ở Hà Nội', 'tet-doan-ngo', 'bac', ['ruou-nep'], ['banh-u']],
+    ['Tết Đoan Ngọ ở Cần Thơ', 'tet-doan-ngo', 'nam', ['banh-u'], ['ruou-nep']],
+    ['Vía Thần Tài mùng 10 ở Bình Dương', 'than-tai', 'nam', ['tam-sen'], []],
+    ['Rằm tháng 7 cúng cô hồn miền Trung', 'vu-lan', 'trung', ['le-chung-sinh'], []],
+    ['Trung thu kiểu Bắc', 'trung-thu', 'bac', ['banh-trung-thu', 'buoi'], []],
+    ['Thôi nôi cho bé ở Đà Nẵng', 'thoi-noi', 'trung', ['xoi-che-day-thang', 'do-thoi-noi'], []],
+  ];
+  for (const [q, ritual, region, has, not] of CASES) {
+    try {
+      const it = extract(q);
+      assert.strictEqual(it.ritual, ritual, 'nghi lễ');
+      assert.strictEqual(it.region, region, 'vùng');
+      const p = await C.buildPlan({ ritual, region, diet: 'man' });
+      assert.strictEqual(p.region, region, 'có mâm riêng của vùng');
+      const slugs = p.alloc.items.map((i) => i.slug).concat(p.alloc.suggestions.map((i) => i.slug));
+      has.forEach((x) => assert.ok(slugs.includes(x), 'thiếu ' + x));
+      not.forEach((x) => assert.ok(!slugs.includes(x), 'không được có ' + x));
+      ok(`${q} → ${ritual} / ${region}`);
+    } catch (e) { bad(q, e); }
+  }
+  try {
+    const S = require('../data/seed');
+    const missing = S.RITUALS.flatMap((r) => ['bac', 'trung', 'nam'].filter((g) => !r.variants[g]).map((g) => r.slug + '/' + g));
+    assert.deepStrictEqual(missing, []);
+    ok(`${S.RITUALS.length} nghi lễ đều có mâm cho cả 3 miền`);
+  } catch (e) { bad('đủ 3 miền', e); }
+}
+
 async function httpTests() {
   console.log('Máy chủ (demo)');
   const env = { ...process.env, PORT: String(PORT), SUPABASE_URL: '', SUPABASE_ANON_KEY: '' };
@@ -119,6 +159,7 @@ async function httpTests() {
 
 (async () => {
   unitTests();
+  await contentTests();
   await httpTests();
   console.log(failed ? `\n${failed} lỗi` : '\nTất cả đều ổn');
   process.exit(failed ? 1 : 0);

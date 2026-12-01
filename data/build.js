@@ -4,7 +4,7 @@
  */
 const S = require('./seed');
 
-const SUBS = { 'hoa-hue': 'hoa-cuc', 'hoa-sen': 'hoa-cuc', 'hoa-lay-on': 'hoa-cuc', 'heo-quay': 'ga-luoc', 'gio-lua': 'nem-ran', 'ga-luoc': 'thit-kho', 'thit-kho': 'ga-luoc' };
+const SUBS = { 'hoa-hue': 'hoa-cuc', 'hoa-sen': 'hoa-cuc', 'hoa-lay-on': 'hoa-cuc', 'hoa-van-tho': 'hoa-cuc', 'hoa-mai': 'hoa-cuc', 'hoa-dao': 'hoa-lay-on', 'heo-quay': 'ga-luoc', 'gio-lua': 'nem-ran', 'ga-luoc': 'thit-kho', 'thit-kho': 'ga-luoc', 'thit-heo-luoc': 'thit-kho', 'ca-chep': 'ca-chep-giay', 'ca-chep-giay': 'ca-chep', 'banh-chung': 'banh-tet', 'banh-tet': 'banh-chung', 'ruou-nep': 'che', 'banh-u': 'che', 'banh-troi-chay': 'che', 'tam-sen': 'thit-heo-luoc', 'ca-kho': 'thit-kho' };
 
 function build() {
   const t = {};
@@ -39,16 +39,16 @@ function build() {
     for (const [region, diets] of Object.entries(r.variants)) {
       for (const [diet, items] of Object.entries(diets)) {
         const vid = t.ritual_variants.length + 1;
-        t.ritual_variants.push({ id: vid, ritual_id: id, region, diet, steps: r.steps, notes: null });
+        t.ritual_variants.push({ id: vid, ritual_id: id, region, diet, steps: r.steps, notes: (r.notes && r.notes[region]) || null });
         const all = [...S.COMMON_ALTAR.map((c) => c[0]), ...items];
         all.forEach((slug, k) => {
           let necessity = 'nen-co';
-          if (S.COMMON_ALTAR.some((c) => c[0] === slug) || r.must.includes(slug)) necessity = 'bat-buoc';
+          if (S.COMMON_ALTAR.some((c) => c[0] === slug) || r.must.includes(slug) || S.FRUITS.includes(slug) || (S.FLOWERS.includes(slug) && items.find((x) => S.FLOWERS.includes(x)) === slug)) necessity = 'bat-buoc';
           else if (r.optional.includes(slug)) necessity = 'tuy-chon';
           t.variant_items.push({
             id: t.variant_items.length + 1, variant_id: vid, item_id: itemId[slug], necessity,
             qty: (r.qty && r.qty[slug]) || (slug === 'nuoc-sach' ? 3 : 1),
-            qty_mode: r.perTray.includes(slug) ? 'per_tray' : 'fixed', priority: k + 1,
+            qty_mode: (r.perTray || S.PER_TRAY).includes(slug) ? 'per_tray' : 'fixed', priority: k + 1,
             substitute_item_id: SUBS[slug] ? itemId[SUBS[slug]] : null,
           });
         });

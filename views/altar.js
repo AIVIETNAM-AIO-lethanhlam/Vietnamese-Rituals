@@ -95,6 +95,7 @@ const LAYOUTS = {
   'nhap-trach': { back: BASE.back, mid: ['trau-cau'], front: ['nen', 'mam-co', 'nen'] },
   'khai-truong': { back: BASE.back, mid: ['trau-cau'], front: ['nen', 'mam-co', 'nen'] },
   'day-thang': { back: BASE.back, mid: ['chen-nuoc'], front: ['mam-12', 'mam-duc-ong'] },
+  'thoi-noi': { back: BASE.back, mid: ['chen-nuoc'], front: ['mam-12', 'mam-duc-ong'] },
 };
 const PLACE = {
   'cung-giao-thua': 'Mâm ngoài trời bày trên bàn đặt trước cửa, hướng ra ngoài; mâm trong nhà bày như cúng gia tiên theo hình.',

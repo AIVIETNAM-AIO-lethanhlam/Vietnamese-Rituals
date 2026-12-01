@@ -31,7 +31,7 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
    update public.profiles set role = 'admin' where email = 'email-cua-ban@gmail.com';
    ```
    Nhà cung cấp **không tự đăng ký**: họ gửi thông tin ở `/hop-tac`, admin tạo nhà cung cấp + tài khoản ở `/admin/hop-tac` hoặc `/admin/nha-cung-cap`.
-5. Toàn bộ migration `001` → `018` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
+5. Toàn bộ migration `001` → `019` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
 
 **Kiểm tra bảo mật (Supabase Advisors):** còn cảnh báo về các hàm RPC chạy quyền cao (SECURITY DEFINER) – đây là có chủ đích: hàm cho khách (gửi yêu cầu hợp tác, báo lỗi nội dung, danh sách chia sẻ bằng mã) tự kiểm tra đầu vào; hàm quản trị (tạo tài khoản, đổi trạng thái đơn, thống kê) tự kiểm tra quyền admin bên trong; đặt hàng lấy giá từ CSDL, không tin giá gửi lên. Nên bật thêm *Leaked password protection* trong Authentication → Settings.
 
@@ -47,6 +47,13 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
 - **Shop** (`/ban-hang`) và **admin** (`/admin/don-hang`) đổi cả hai trạng thái ngay trong bảng hoặc trong chi tiết đơn (hàm `update_order`, chỉ admin hoặc chủ shop của đơn đó). Mọi thay đổi ghi vào lịch sử đơn.
 - Trang admin chỉ hiện **đơn đã giao dịch**: đang giao, giao thành công hoặc đã thanh toán.
 - Khách xem ở **Của tôi → Đơn hàng của tôi** với 3 tab: Tất cả / Đang mua / Đã thanh toán.
+
+## Nội dung nghi lễ 3 miền
+
+- 17 dịp lễ: giỗ, mùng Một & Rằm, ông Công ông Táo, tất niên, Giao thừa, Tết Nguyên đán, vía Thần Tài, Rằm tháng Giêng, Hàn thực, Thanh minh (tảo mộ), Đoan Ngọ, Vu Lan, Trung thu, nhập trạch, khai trương, đầy tháng, thôi nôi.
+- Mỗi dịp có **mâm riêng cho miền Bắc, Trung, Nam** (đa số có cả chay và mặn – 100 mâm), 54 lễ vật kèm giá tham khảo theo vùng, ghi chú phong tục từng miền (`ritual_variants.notes`).
+- Nguồn duy nhất là `data/seed.js`. Sửa xong chạy `node scripts/gen-content-sql.js` để sinh migration cập nhật (ghép theo slug, chạy lại an toàn), rồi chạy file đó trong SQL Editor của Supabase.
+- `npm test` kiểm tra mẫu câu hỏi theo từng miền (ví dụ ông Táo miền Bắc phải có cá chép sống, Tết miền Nam phải là bánh tét chứ không phải bánh chưng).
 
 ## Trợ lý hỏi đáp lên kế hoạch (`/hoi-dap`)
 
