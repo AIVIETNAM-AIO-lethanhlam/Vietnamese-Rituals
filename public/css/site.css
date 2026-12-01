@@ -929,7 +929,10 @@ select.mini-sel option { background: #fff; color: var(--ink); font-weight: 400; 
 /* ---------- Trang Tài khoản: các ô trong cùng hàng thẳng nhau dù ô có dòng gợi ý ---------- */
 [data-profile] .row, [data-remind] .row, [data-password] .row { align-items: flex-start; }
 [data-password] .form-error { margin: 0 0 10px; }
-[data-remind] input[type=time] { width: 100%; }
 .email-line { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .email-line strong { color: var(--ink); font-size: 1.02rem; }
 [data-profile] .form-error { margin: 0 0 10px; }
+/* Ô chọn giờ: cùng chiều cao, chữ như các ô khác */
+input[type=time] { font-family: var(--sans); letter-spacing: 0; }
+/* Trang Tài khoản: chừa khoảng trống trước chân trang */
+body[data-page="account"] #app { padding-bottom: 56px; }

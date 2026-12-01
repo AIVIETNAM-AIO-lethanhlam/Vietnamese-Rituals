@@ -111,7 +111,7 @@ main { flex: 1 0 auto; }
 label { display: block; font-weight: 500; margin-bottom: 6px; font-size: 0.95rem; }
 .field { margin-bottom: 16px; }
 .hint { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
-input:not([type]), input[type=text], input[type=email], input[type=password], input[type=number], input[type=tel], input[type=url], input[type=date], input[type=search], select, textarea {
+input:not([type]), input[type=text], input[type=email], input[type=password], input[type=number], input[type=tel], input[type=url], input[type=date], input[type=time], input[type=search], select, textarea {
   width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--white); color: var(--ink); font: 1rem/1.5 var(--sans);
 }
 textarea { resize: vertical; }
