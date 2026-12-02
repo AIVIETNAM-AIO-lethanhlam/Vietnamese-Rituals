@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: nghi-le-viet
+    runtime: node
+    region: singapore
+    # Gói 0.5 CPU / 512 MB (7 USD/tháng) – chạy liên tục, không "ngủ". Cần thẻ thanh toán trong Render → Billing.
+    plan: starter
+    buildCommand: "echo 'Khong can build'"
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: MAIL_ADMIN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false

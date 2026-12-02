@@ -1,0 +1,1 @@
+{ "name": "Nghi Lễ Việt", "short_name": "Nghi Lễ Việt", "start_url": "/", "display": "standalone", "background_color": "#fdf9ed", "theme_color": "#6f3118", "lang": "vi", "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }, { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }] }
