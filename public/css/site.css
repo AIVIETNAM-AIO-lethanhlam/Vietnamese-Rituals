@@ -936,3 +936,6 @@ select.mini-sel option { background: #fff; color: var(--ink); font-weight: 400; 
 input[type=time] { font-family: var(--sans); letter-spacing: 0; }
 /* Trang Tài khoản: chừa khoảng trống trước chân trang */
 body[data-page="account"] #app { padding-bottom: 56px; }
+/* Logo đầy đủ ở trang Đăng nhập / Tạo tài khoản */
+.auth-logo { display: block; width: 150px; height: auto; margin: 0 auto 28px; }
+@media (max-width: 600px) { .auth-logo { width: 120px; margin-bottom: 20px; } }

@@ -260,6 +260,7 @@
     function render() {
       document.title = (mode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập') + ' – Nghi Lễ Việt';
       el.innerHTML = `<div class="auth-wrap"><div class="auth-card">
+        <img class="auth-logo" src="/img/logo-full.svg" alt="Nghi Lễ Việt" width="150" height="110">
         <h1>${mode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập'}</h1>
         ${next === '/hoi-dap' ? '<div class="note auth-why">Đăng nhập hoặc tạo tài khoản miễn phí để dùng <strong>Trợ lý lên kế hoạch</strong>.</div>' : ''}
         <div class="auth-tabs" role="tablist"><button type="button" role="tab" aria-selected="${mode === 'login'}" data-mode="login">Đăng nhập</button><button type="button" role="tab" aria-selected="${mode === 'signup'}" data-mode="signup">Tạo tài khoản</button></div>

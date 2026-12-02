@@ -54,7 +54,8 @@ function icon(name, cls = '') {
 const CATEGORY_ICON = { 'Ngày giỗ': 'incense', 'Mùng Một & Rằm': 'moon', 'Lễ Tết truyền thống': 'lantern', 'Nhập trạch': 'house', 'Khai trương': 'store', 'Gia đình': 'baby' };
 
 // ---------- Thương hiệu ----------
-// Logo nằm ở /public/img/logo.svg – thay file này (giữ nguyên tên) là logo trên toàn web tự cập nhật.
+// Logo: /public/img/logo.svg (ô logo trên header, footer), logo-full.svg (logo đầy đủ có chữ – trang đăng nhập),
+// logo-mark.svg (chỉ biểu tượng), /public/favicon.svg + favicon.png + apple-touch-icon.png (biểu tượng tab, màn hình điện thoại).
 const BRAND = process.env.BRAND_NAME || 'Nghi Lễ Việt';
 const LOGO = `<img class="brand-logo" src="/img/logo.svg?v=${ASSET_V}" alt="" width="44" height="44">`;
 
@@ -103,6 +104,8 @@ function layout(opts) {
 ${noindex ? '<meta name="robots" content="noindex">' : ''}
 <meta name="theme-color" content="#6f3118">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">${db.DEMO ? '' : `<link rel="preconnect" href="${process.env.SUPABASE_URL}" crossorigin><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>`}<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Lora:wght@500;600&display=swap" rel="stylesheet">
