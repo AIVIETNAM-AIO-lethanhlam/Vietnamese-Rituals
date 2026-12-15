@@ -1049,3 +1049,31 @@ body[data-page="account"] #app { padding-bottom: 56px; }
 @media (max-width: 560px) { .pay-to { grid-template-columns: 1fr !important; } .pay-qr-wrap { justify-self: center; } .cal-pop { left: 0; transform: none; } }
 .cal-foot button, .cal-key { white-space: nowrap; }
 .cal-key i:first-child { margin-left: 0; }
+
+/* ---------- Thanh toán chuyển khoản cho đơn hàng ---------- */
+.free-ship { color: var(--ok); font-weight: 600; }
+.pay-page { padding-top: 36px; padding-bottom: 72px; max-width: 1040px; }
+.pay-order + .pay-order { margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--line); }
+.pay-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.pay-head h1 { margin: 0 0 4px; font-size: clamp(1.6rem, 3vw, 2.2rem); }
+.pay-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 20px; align-items: start; }
+.nlv-bank h3, .invoice h3 { margin: 0 0 14px; }
+.nlv-bank-body { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 18px; align-items: center; }
+.nlv-bank-body:not(:has(.nlv-qr)) { grid-template-columns: 1fr; }
+.nlv-qr { width: 170px; aspect-ratio: 1; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: var(--r-md); padding: 6px; }
+.nlv-bank .kv { margin: 0; }
+.nlv-amount { margin-top: 16px; padding: 14px 16px; border-radius: var(--r-md); background: var(--paper-2); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.nlv-amount span { width: 100%; font-size: .82rem; color: var(--muted); }
+.nlv-amount strong { font-family: var(--serif); font-size: 1.8rem; color: var(--copper); }
+.inv-list { list-style: none; margin: 0; padding: 0; }
+.inv-list li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.inv-list img, .inv-ph { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; background: var(--paper-2); display: block; }
+.inv-list li div { display: grid; gap: 1px; }
+.inv-list b { font-weight: 600; white-space: nowrap; }
+.inv-sum { margin-top: 10px; display: grid; gap: 6px; }
+.inv-sum > div { display: flex; justify-content: space-between; gap: 12px; }
+.inv-sum .grand { padding-top: 10px; margin-top: 4px; border-top: 2px solid var(--line-strong); font-weight: 600; }
+.inv-sum .grand strong { font-size: 1.25rem; color: var(--copper); }
+.pay-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 20px; }
+@media (max-width: 820px) { .pay-grid { grid-template-columns: 1fr; } .pay-actions { justify-content: stretch; } .pay-actions .btn { flex: 1; } }
+@media (max-width: 480px) { .nlv-bank-body { grid-template-columns: 1fr; } .nlv-qr { justify-self: center; } }
