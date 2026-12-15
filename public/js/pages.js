@@ -1631,20 +1631,14 @@
     const el = app();
     if (!guardEditor(el, true)) return;
     const row = await API.one('app_settings', { eq: { key: 'payment' } }).catch(() => null);
-    let cur = row?.value || {};
-    const preview = () => { $('[data-pv]', el).innerHTML = nlvBankHtml({ ...cur }, 520000, 'NLV261215-ABCDE', true); };
+    const cur = row?.value || {};
     el.innerHTML = `<div class="section-head"><h1 style="margin:0">Tài khoản nhận tiền</h1></div>
       <div class="pay-admin"><form class="fcard" data-nlv-form novalidate><h3 style="margin-top:0">Thông tin chuyển khoản của Nghi Lễ Việt</h3>
           ${bankFields(cur, 'nlv')}
           <p class="form-error small" role="alert" hidden></p>
-          <button class="btn" type="submit">Lưu thông tin</button>${row?.updated_at && cur.bank_account ? `<span class="small muted" style="margin-left:10px">Cập nhật lần cuối ${dt(row.updated_at)}</span>` : ''}</form>
-        <div><p class="small muted" style="margin:0 0 8px">Khách sẽ thấy như sau (ví dụ đơn 520.000đ):</p><div data-pv></div></div></div>`;
+          <button class="btn" type="submit">Lưu thông tin</button>${row?.updated_at && cur.bank_account ? `<span class="small muted" style="margin-left:10px">Cập nhật lần cuối ${dt(row.updated_at)}</span>` : ''}</form></div>`;
     const f = $('[data-nlv-form]', el);
     wireBank(f);
-    preview();
-    const sync = () => { cur = bankRow(formData(f)); preview(); };
-    f.addEventListener('input', sync);
-    new MutationObserver(sync).observe($('[data-qr-box]', f), { childList: true });
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       const err = $('.form-error', f);
