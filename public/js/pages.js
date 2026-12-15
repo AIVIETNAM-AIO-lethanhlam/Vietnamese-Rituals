@@ -1643,6 +1643,18 @@
     const rate = Object.fromEntries(privList.map((p) => [p.supplier_id, Number(p.commission_rate)]));
     const orderBy = Object.fromEntries(all.map((o) => [o.id, o]));
     const years = [...new Set([now.slice(0, 4), ...all.map((o) => o.day.slice(0, 4))])].sort().reverse();
+    let pickYear = Number(now.slice(0, 4));
+    const hasData = (k) => all.some((o) => o.day.startsWith(k));
+    // Ô chọn tháng (12 tháng của một năm) hoặc chọn năm (12 năm)
+    const pickerHtml = () => {
+      if (mode === 'nam') {
+        const start = pickYear - 7;
+        const cells = Array.from({ length: 12 }, (_, i) => String(start + i)).map((y) => `<button type="button" class="mp-cell${y === year ? ' on' : ''}${y === now.slice(0, 4) ? ' today' : ''}${hasData(y) ? ' has' : ''}" data-pick="${y}">${y}</button>`).join('');
+        return `<div class="cal-head"><button type="button" class="cal-nav" data-pyear="-1" aria-label="Các năm trước">‹</button><strong>${start} – ${start + 11}</strong><button type="button" class="cal-nav" data-pyear="1" aria-label="Các năm sau">›</button></div><div class="mp-grid">${cells}</div>`;
+      }
+      const cells = Array.from({ length: 12 }, (_, i) => `${pickYear}-${String(i + 1).padStart(2, '0')}`).map((k, i) => `<button type="button" class="mp-cell${k === month ? ' on' : ''}${k === now.slice(0, 7) ? ' today' : ''}${hasData(k) ? ' has' : ''}" data-pick="${k}">Tháng ${i + 1}</button>`).join('');
+      return `<div class="cal-head"><button type="button" class="cal-nav" data-pyear="-1" aria-label="Năm trước">‹</button><strong>Năm ${pickYear}</strong><button type="button" class="cal-nav" data-pyear="1" aria-label="Năm sau">›</button></div><div class="mp-grid">${cells}</div>`;
+    };
     const render = () => {
       const key = mode === 'nam' ? year : month;
       const orders = all.filter((o) => o.day.startsWith(key));
@@ -1668,8 +1680,11 @@
       const prodRank = Object.values(byProd).sort((a, b) => b.qty - a.qty || b.gross - a.gross).slice(0, 15);
       const title = mode === 'nam' ? `năm ${year}` : `tháng ${Number(month.slice(5))}/${month.slice(0, 4)}`;
       el.innerHTML = `<div class="section-head"><h1 style="margin:0">Báo cáo doanh thu</h1></div>
-        <div class="settle-bar"><div class="fchips" role="tablist" aria-label="Kỳ báo cáo"><button class="fchip${mode === 'thang' ? ' on' : ''}" data-mode="thang" role="tab" aria-selected="${mode === 'thang'}">Theo tháng</button><button class="fchip${mode === 'nam' ? ' on' : ''}" data-mode="nam" role="tab" aria-selected="${mode === 'nam'}">Theo năm</button></div>
-          ${mode === 'nam' ? `<select data-year aria-label="Chọn năm">${years.map((y) => `<option${y === year ? ' selected' : ''}>${y}</option>`).join('')}</select>` : `<input type="month" value="${month}" data-month aria-label="Chọn tháng">`}</div>
+        <div class="settle-bar"><div class="seg" role="tablist" aria-label="Kỳ báo cáo"><button class="${mode === 'thang' ? 'on' : ''}" data-mode="thang" role="tab" aria-selected="${mode === 'thang'}">Theo tháng</button><button class="${mode === 'nam' ? 'on' : ''}" data-mode="nam" role="tab" aria-selected="${mode === 'nam'}">Theo năm</button></div>
+          <div class="day-pick"><button type="button" class="dp-step" data-period="-1" aria-label="${mode === 'nam' ? 'Năm trước' : 'Tháng trước'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <button type="button" class="dp-main" data-mp-toggle aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>${mode === 'nam' ? `Năm <strong>${year}</strong>` : `Tháng <strong>${Number(month.slice(5))}/${month.slice(0, 4)}</strong>`}</span><svg class="dp-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+            <button type="button" class="dp-step" data-period="1" aria-label="${mode === 'nam' ? 'Năm sau' : 'Tháng sau'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+            <div class="cal-pop mp-pop" role="dialog" aria-label="${mode === 'nam' ? 'Chọn năm' : 'Chọn tháng'}" data-mp-pop hidden>${pickerHtml()}</div></div></div>
         <div class="kpis"><div class="kpi hot"><span>Doanh thu ${title}</span><strong>${vnd(gross)}</strong></div><div class="kpi"><span>Phí Nghi Lễ Việt thu</span><strong>${vnd(fees)}</strong></div><div class="kpi"><span>Trả cho cửa hàng</span><strong>${vnd(gross - fees)}</strong></div><div class="kpi"><span>Số đơn · sản phẩm bán</span><strong>${orders.length} · ${qty}</strong></div></div>
         <div class="fcard"><h3 style="margin-top:0">Doanh thu theo ${mode === 'nam' ? 'tháng' : 'ngày'}</h3>
           ${gross ? `<div class="bars${mode === 'nam' ? ' wide' : ''}" role="img" aria-label="Biểu đồ doanh thu ${title}">${buckets.map((b) => `<div class="bar" title="${b.label}: ${vnd(b.v)}"><i style="height:${Math.max(2, Math.round((b.v / max) * 170))}px"></i><span>${b.label}</span></div>`).join('')}</div>` : '<p class="muted">Chưa có doanh thu trong kỳ này.</p>'}</div>
@@ -1679,11 +1694,26 @@
       history.replaceState(null, '', mode === 'nam' ? `/admin/bao-cao?ky=nam&nam=${year}` : `/admin/bao-cao?thang=${month}`);
     };
     render();
-    el.addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b && b.dataset.mode !== mode) { mode = b.dataset.mode; render(); } });
-    el.addEventListener('change', (e) => {
-      if (e.target.matches('[data-month]') && e.target.value) { month = e.target.value; render(); }
-      if (e.target.matches('[data-year]')) { year = e.target.value; render(); }
+    const mpPop = () => $('[data-mp-pop]', el);
+    const closeMp = () => { const p = mpPop(); if (p && !p.hidden) { p.hidden = true; $('[data-mp-toggle]', el).setAttribute('aria-expanded', 'false'); } };
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-mode]');
+      if (b) { if (b.dataset.mode !== mode) { mode = b.dataset.mode; render(); } return; }
+      const st = e.target.closest('[data-period]');
+      if (st) {
+        const n = Number(st.dataset.period);
+        if (mode === 'nam') year = String(Number(year) + n);
+        else { const [y, m] = month.split('-').map(Number); month = new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); }
+        return render();
+      }
+      const yn = e.target.closest('[data-pyear]');
+      if (yn) { pickYear += Number(yn.dataset.pyear) * (mode === 'nam' ? 12 : 1); mpPop().innerHTML = pickerHtml(); return; }
+      if (e.target.closest('[data-mp-toggle]')) { const p = mpPop(); pickYear = Number((mode === 'nam' ? year : month).slice(0, 4)); p.innerHTML = pickerHtml(); p.hidden = !p.hidden; e.target.closest('[data-mp-toggle]').setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) $('.mp-cell.on, .mp-cell', p)?.focus(); return; }
+      const c = e.target.closest('[data-pick]');
+      if (c) { if (mode === 'nam') year = c.dataset.pick; else month = c.dataset.pick; render(); }
     });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.day-pick')) closeMp(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMp(); });
   };
 
   // ---------- Yêu cầu hợp tác ----------
