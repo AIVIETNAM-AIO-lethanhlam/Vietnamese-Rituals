@@ -1092,3 +1092,6 @@ body[data-page="account"] #app { padding-bottom: 56px; }
 .mp-cell.on { background: var(--copper) !important; color: #fff !important; font-weight: 600; }
 .mp-cell.has::after { content: ''; position: absolute; bottom: 5px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ochre); }
 .mp-cell.on.has::after { background: #fff; }
+.settle-sum { margin-top: 16px; padding: 8px 12px; }
+.settle-sum a { font-weight: 600; }
+.settle-card { scroll-margin-top: 96px; }
