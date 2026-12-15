@@ -1376,6 +1376,8 @@
       const rs = e.target.closest('[data-reset]');
       if (rs) resetPasswordDialog(find(rs.dataset.reset));
     });
+    const openId = qs('sua');
+    if (openId && list.some((x) => String(x.id) === openId)) { history.replaceState(null, '', '/admin/nha-cung-cap'); if (await supplierEditor(list.find((x) => String(x.id) === openId))) render(); }
   };
 
   // ================= Đối soát & báo cáo doanh thu =================
@@ -1414,7 +1416,7 @@
     const load = async () => {
       [all, sups, priv, settles] = await Promise.all([
         paidOrders(),
-        API.select('suppliers', { select: 'id,name,slug,phone,email,contact_name' }).then((r) => Object.fromEntries(r.map((x) => [x.id, x]))).catch(() => ({})),
+        API.select('suppliers', { select: 'id,name,slug,phone,email,contact_name,owner_id' }).then((r) => Object.fromEntries(r.map((x) => [x.id, x]))).catch(() => ({})),
         API.select('supplier_private').then((r) => Object.fromEntries(r.map((x) => [x.supplier_id, x]))).catch(() => ({})),
         API.select('supplier_settlements').catch(() => []),
       ]);
@@ -1437,6 +1439,35 @@
       return Object.values(bySup).map((g) => ({ ...g, payout: g.gross - g.fee, settle: settles.find((x) => x.supplier_id === g.supplier_id && String(x.day).slice(0, 10) === d) })).sort((a, b) => b.gross - a.gross);
     };
     // Tóm tắt các ngày gần đây (để thấy ngày nào còn chưa chuyển tiền)
+    const dayInfo = () => {
+      const m = {};
+      all.forEach((o) => {
+        const r = (m[o.day] ||= { total: 0, sups: new Set() });
+        r.total += o.total; r.sups.add(o.supplier_id);
+      });
+      Object.entries(m).forEach(([d, r]) => (r.done = [...r.sups].every((id) => settles.some((x) => x.supplier_id === id && String(x.day).slice(0, 10) === d && x.paid_at))));
+      return m;
+    };
+    let calYM = day.slice(0, 7);
+    const MONTHS_VN = (ym) => `Tháng ${Number(ym.slice(5))}, ${ym.slice(0, 4)}`;
+    const calHtml = () => {
+      const info = dayInfo();
+      const [y, m] = calYM.split('-').map(Number);
+      const first = new Date(Date.UTC(y, m - 1, 1));
+      const lead = (first.getUTCDay() + 6) % 7; // tuần bắt đầu thứ Hai
+      const n = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const rows = Math.ceil((lead + n) / 7) * 7;
+      const today = vnDay(new Date().toISOString());
+      const cells = Array.from({ length: rows }, (_, i) => {
+        const d = new Date(Date.UTC(y, m - 1, 1 + i - lead)).toISOString().slice(0, 10);
+        const r = info[d];
+        const cls = ['cal-d', d.slice(0, 7) !== calYM && 'out', d === day && 'on', d === today && 'today', r && (r.done ? 'has done' : 'has')].filter(Boolean).join(' ');
+        return `<button type="button" class="${cls}" data-day="${d}" aria-label="${dayVN(d)}${r ? `, ${vnd(r.total)}${r.done ? ', đã chuyển đủ' : ', còn shop chưa chuyển'}` : ''}"${d === day ? ' aria-current="date"' : ''}>${Number(d.slice(8))}</button>`;
+      }).join('');
+      return `<div class="cal-head"><button type="button" class="cal-nav" data-cal="-1" aria-label="Tháng trước">‹</button><strong>${MONTHS_VN(calYM)}</strong><button type="button" class="cal-nav" data-cal="1" aria-label="Tháng sau">›</button></div>
+        <div class="cal-grid"><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span>${cells}</div>
+        <div class="cal-foot"><span class="cal-key"><i class="k-has"></i>Chưa chuyển <i class="k-done"></i>Đã chuyển đủ</span><button type="button" class="linkish small" data-day="${today}">Hôm nay</button></div>`;
+    };
     const recentDays = () => {
       const m = {};
       all.forEach((o) => {
@@ -1451,10 +1482,11 @@
       const wd = WD[new Date(day + 'T12:00:00Z').getUTCDay()];
       const days = recentDays();
       el.innerHTML = `<div class="section-head"><h1 style="margin:0">Đối soát hằng ngày</h1></div>
-        <div class="settle-bar"><button class="btn small light" data-day="${shiftDay(day, -1)}" aria-label="Ngày trước">‹ Ngày trước</button>
-          <label class="settle-date"><span class="sr-only">Chọn ngày</span><input type="date" value="${day}" data-pick-day></label><strong>${wd}, ${dayVN(day)}</strong>
-          <button class="btn small light" data-day="${shiftDay(day, 1)}" aria-label="Ngày sau">Ngày sau ›</button>
-          ${day !== vnDay(new Date().toISOString()) ? `<button class="linkish small" data-day="${vnDay(new Date().toISOString())}">Về hôm nay</button>` : ''}</div>
+        <div class="settle-bar"><div class="day-pick"><button type="button" class="dp-step" data-day="${shiftDay(day, -1)}" aria-label="Ngày trước"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <button type="button" class="dp-main" data-cal-toggle aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>${wd}, <strong>${dayVN(day)}</strong></span><svg class="dp-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+            <button type="button" class="dp-step" data-day="${shiftDay(day, 1)}" aria-label="Ngày sau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+            <div class="cal-pop" role="dialog" aria-label="Chọn ngày đối soát" data-cal-pop hidden>${calHtml()}</div></div>
+          ${day !== vnDay(new Date().toISOString()) ? `<button class="btn small light" data-day="${vnDay(new Date().toISOString())}">Hôm nay</button>` : ''}</div>
         ${days.length ? `<div class="settle-days" aria-label="Các ngày có đơn đã thanh toán">${days.map((r) => `<button class="sday${r.day === day ? ' on' : ''}${r.paid === r.sups.size ? ' done' : ''}" data-day="${r.day}"><span>${dayVN(r.day).slice(0, 5)}</span><strong>${vnd(r.total)}</strong><small>${r.paid === r.sups.size ? 'Đã chuyển đủ' : `Còn ${r.sups.size - r.paid}/${r.sups.size} shop`}</small></button>`).join('')}</div>` : ''}
         <div class="kpis"><div class="kpi"><span>Khách đã trả</span><strong>${vnd(tot.gross)}</strong></div><div class="kpi"><span>Phí Nghi Lễ Việt thu</span><strong>${vnd(tot.fee)}</strong></div><div class="kpi hot"><span>Cần chuyển cho cửa hàng</span><strong>${vnd(tot.payout)}</strong></div><div class="kpi"><span>Đã chuyển</span><strong>${vnd(tot.done)}</strong></div></div>
         ${groups.length ? groups.map((g) => {
@@ -1470,10 +1502,11 @@
             <div class="settle-body"><div class="table-scroll"><table class="f-table settle-table"><thead><tr><th>Đơn</th><th>Sản phẩm</th><th class="num">Đơn giá</th><th class="num">SL</th><th class="num">Thành tiền</th><th class="num">Phí thu</th><th class="num">Trả shop</th></tr></thead>
               <tbody>${g.lines.map((l) => `<tr><td class="small">${esc(l.code)}</td><td>${esc(l.name)}${l.option_name ? `<div class="small muted">${esc(l.option_name)}</div>` : ''}</td><td class="num">${vnd(l.unit_price)}</td><td class="num">${l.qty}</td><td class="num">${vnd(l.amount)}</td><td class="num muted">${vnd(l.fee)}</td><td class="num">${vnd(l.payout)}</td></tr>`).join('')}</tbody>
               <tfoot><tr><td colspan="3">Tổng cộng</td><td class="num">${g.qty}</td><td class="num">${vnd(g.gross)}</td><td class="num">${vnd(g.fee)}</td><td class="num"><strong>${vnd(g.payout)}</strong></td></tr></tfoot></table></div>
-              <aside class="pay-to">${p.bank_qr ? `<img class="pay-qr" src="${esc(p.bank_qr)}" alt="Mã QR ngân hàng của ${esc(s.name)}">` : '<div class="pay-qr empty small muted">Chưa có ảnh QR</div>'}
-                ${p.bank_account ? `<dl class="kv"><dt>Ngân hàng</dt><dd>${esc(p.bank_name || '—')}</dd><dt>Số tài khoản</dt><dd><strong>${esc(p.bank_account)}</strong> ${copyBtn(p.bank_account)}</dd><dt>Chủ tài khoản</dt><dd>${esc(p.bank_holder || '—')}</dd></dl>` : `<p class="warn-text small">Cửa hàng chưa có thông tin ngân hàng. <a href="/admin/nha-cung-cap">Thêm ở trang Nhà cung cấp</a>.</p>`}
-                <div class="pay-amt"><span>Số tiền cần chuyển</span><strong>${vnd(g.payout)}</strong>${copyBtn(String(g.payout), 'Sao chép số tiền')}</div>
-                <div class="small">Nội dung chuyển khoản: <code>${esc(memo)}</code> ${copyBtn(memo)}</div></aside></div>
+              <aside class="pay-to"><div class="pay-qr-wrap">${p.bank_qr ? `<img class="pay-qr" src="${esc(p.bank_qr)}" alt="Mã QR ngân hàng của ${esc(s.name)}">` : '<div class="pay-qr empty"><span>Chưa có<br>ảnh QR</span></div>'}</div>
+                <div class="pay-info"><h4>Tài khoản nhận tiền</h4>
+                  ${p.bank_account ? `<dl class="kv"><dt>Ngân hàng</dt><dd>${esc(p.bank_name || '—')}</dd><dt>Số tài khoản</dt><dd><strong>${esc(p.bank_account)}</strong> ${copyBtn(p.bank_account)}</dd><dt>Chủ tài khoản</dt><dd>${esc(p.bank_holder || '—')}</dd></dl>` : `<p class="warn-text small" style="margin:0 0 8px">Chưa có thông tin ngân hàng. ${s.owner_id ? 'Cửa hàng tự thêm khi đăng nhập, hoặc ' : ''}<a href="/admin/nha-cung-cap?sua=${g.supplier_id}">thêm ở trang Nhà cung cấp</a>.</p>`}
+                  <div class="pay-memo small"><span class="muted">Nội dung chuyển khoản</span><div><code>${esc(memo)}</code> ${copyBtn(memo)}</div></div></div>
+                <div class="pay-amt"><span>Số tiền cần chuyển</span><strong>${vnd(g.payout)}</strong>${copyBtn(String(g.payout), 'Sao chép số tiền')}</div></aside></div>
           </section>`;
         }).join('') : `<div class="empty-f"><h3>Ngày ${dayVN(day)} chưa có đơn nào được thanh toán</h3><p>Khi đơn được chuyển sang “Đã thanh toán”, đơn sẽ hiện ở đây để đối soát. Chọn một ngày khác ở trên.</p></div>`}`;
       el._groups = groups;
@@ -1482,9 +1515,20 @@
     await render();
     wireCopy(el);
     const go = async (d) => { day = d; history.replaceState(null, '', '/admin/doi-soat?ngay=' + d); await render(); };
-    el.addEventListener('click', (e) => { const b = e.target.closest('[data-day]'); if (b) go(b.dataset.day); });
+    const pop = () => $('[data-cal-pop]', el);
+    const closeCal = () => { const p = pop(); if (p && !p.hidden) { p.hidden = true; $('[data-cal-toggle]', el).setAttribute('aria-expanded', 'false'); } };
+    el.addEventListener('click', (e) => {
+      const nav = e.target.closest('[data-cal]');
+      if (nav) { const [y, m] = calYM.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + Number(nav.dataset.cal), 1)); calYM = d.toISOString().slice(0, 7); pop().innerHTML = calHtml(); return; }
+      if (e.target.closest('[data-cal-toggle]')) { const p = pop(); calYM = day.slice(0, 7); p.innerHTML = calHtml(); p.hidden = !p.hidden; e.target.closest('[data-cal-toggle]').setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) $('.cal-d.on, .cal-d.today', p)?.focus(); return; }
+      const b = e.target.closest('[data-day]');
+      if (b) { calYM = b.dataset.day.slice(0, 7); go(b.dataset.day); }
+    });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.day-pick')) closeCal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCal(); });
+    // Quay lại tab này thì tải lại để thấy thông tin ngân hàng / đơn mới nhất
+    document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { await load(); await render(); } });
     el.addEventListener('change', async (e) => {
-      if (e.target.matches('[data-pick-day]') && e.target.value) return go(e.target.value);
       if (!e.target.matches('[data-mark]')) return;
       const card = e.target.closest('[data-sup]');
       const g = el._groups.find((x) => String(x.supplier_id) === card.dataset.sup);

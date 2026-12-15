@@ -999,3 +999,53 @@ body[data-page="account"] #app { padding-bottom: 56px; }
 .settle-table td:nth-child(2) { min-width: 130px; }
 .settle-table th, .settle-table td { padding-left: 8px; padding-right: 8px; }
 .pay-to .kv { grid-template-columns: auto 1fr; }
+
+/* ---------- Chọn ngày đối soát ---------- */
+.day-pick { position: relative; display: inline-flex; align-items: stretch; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--white); box-shadow: 0 1px 2px rgba(63, 24, 9, .06); }
+.day-pick button { border: 0; background: none; font: inherit; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; }
+.day-pick svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dp-step { padding: 0 12px; color: var(--copper) !important; }
+.dp-step:first-child { border-radius: 999px 0 0 999px; }
+.dp-step:nth-child(3) { border-radius: 0 999px 999px 0; }
+.dp-step:hover { background: var(--paper-2); }
+.dp-main { gap: 10px; padding: 9px 16px; border-left: 1px solid var(--line) !important; border-right: 1px solid var(--line) !important; font-size: .95rem; }
+.dp-main > svg:first-child { color: var(--copper); }
+.dp-main strong { font-weight: 600; }
+.dp-main:hover { background: var(--paper); }
+.dp-caret { width: 16px !important; height: 16px !important; color: var(--muted); }
+.dp-main[aria-expanded="true"] .dp-caret { transform: rotate(180deg); }
+.day-pick button:focus-visible { outline: 2px solid var(--copper); outline-offset: -2px; }
+.cal-pop { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 30; width: 312px; padding: 14px; background: var(--white); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: 0 14px 34px rgba(63, 24, 9, .18); }
+.cal-pop[hidden] { display: none; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.cal-head strong { font-family: var(--serif); font-size: 1.02rem; }
+.cal-nav { width: 32px; height: 32px; border-radius: 50%; justify-content: center; font-size: 1.2rem !important; color: var(--copper) !important; }
+.cal-nav:hover { background: var(--paper-2); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-grid > span { text-align: center; font-size: .72rem; font-weight: 600; color: var(--muted); padding: 4px 0; }
+.cal-d { position: relative; justify-content: center; height: 38px; border-radius: 10px; font-size: .88rem; }
+.cal-d:hover { background: var(--paper-2); }
+.cal-d.out { color: #b9a596 !important; }
+.cal-d.today { box-shadow: inset 0 0 0 1px var(--copper); }
+.cal-d.on { background: var(--copper) !important; color: #fff !important; font-weight: 600; }
+.cal-d.has::after { content: ''; position: absolute; bottom: 4px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ochre); }
+.cal-d.has.done::after { background: var(--ok); }
+.cal-d.on.has::after { background: #fff; }
+.cal-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.cal-key { font-size: .72rem; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+.cal-key i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-left: 4px; }
+.k-has { background: var(--ochre); } .k-done { background: var(--ok); }
+
+/* Khung tài khoản nhận tiền (ghi đè bản trước) */
+.pay-to { grid-template-columns: 150px minmax(0, 1fr) 230px !important; align-items: center !important; gap: 18px !important; }
+.pay-to > .pay-qr, .pay-to > .small { grid-row: auto !important; grid-column: auto !important; }
+.pay-qr-wrap .pay-qr { width: 150px; max-width: none; display: block; }
+.pay-qr.empty { display: grid; place-items: center; width: 150px; aspect-ratio: 1; font-size: .82rem; color: var(--muted); text-align: center; background: var(--white); border: 1px dashed var(--line-strong); }
+.pay-info h4 { margin: 0 0 8px; font-size: .95rem; }
+.pay-info .kv { margin: 0 0 10px; }
+.pay-memo { display: grid; gap: 3px; }
+.pay-amt { align-self: stretch; flex-direction: column; justify-content: center; align-items: flex-start !important; }
+@media (max-width: 900px) { .pay-to { grid-template-columns: 130px minmax(0, 1fr) !important; } .pay-qr-wrap .pay-qr, .pay-qr.empty { width: 130px; } .pay-amt { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .pay-to { grid-template-columns: 1fr !important; } .pay-qr-wrap { justify-self: center; } .cal-pop { left: 0; transform: none; } }
+.cal-foot button, .cal-key { white-space: nowrap; }
+.cal-key i:first-child { margin-left: 0; }
