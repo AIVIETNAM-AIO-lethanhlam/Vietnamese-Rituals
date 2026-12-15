@@ -93,6 +93,8 @@ const ROUTES = [
   [/^\/ban-hang\/cua-hang$/, () => A.sellerShop()],
   [/^\/admin$/, () => A.admin()],
   [/^\/admin\/don-hang$/, () => A.adminOrders()],
+  [/^\/admin\/doi-soat$/, () => A.adminSettle()],
+  [/^\/admin\/bao-cao$/, () => A.adminReport()],
   [/^\/admin\/san-pham$/, () => A.adminProducts()],
   [/^\/admin\/nha-cung-cap$/, () => A.adminSuppliers()],
   [/^\/admin\/hop-tac$/, () => A.adminPartners()],
@@ -112,7 +114,7 @@ const REDIRECTS = {
 };
 
 // Bảng chỉ cho phép thao tác trong chế độ demo (mô phỏng API Supabase)
-const DEMO_TABLES = new Set(['profiles', 'family_profiles', 'family_members', 'events', 'event_overrides', 'plans', 'plan_items', 'share_links', 'favorites', 'suppliers', 'supplier_products', 'orders', 'order_items', 'order_events', 'partner_requests', 'content_reports', 'audit_log', 'rituals', 'ritual_variants', 'variant_items', 'offering_items', 'price_reference', 'prayers', 'articles', 'reminders', 'cart_items']);
+const DEMO_TABLES = new Set(['profiles', 'family_profiles', 'family_members', 'events', 'event_overrides', 'plans', 'plan_items', 'share_links', 'favorites', 'suppliers', 'supplier_products', 'orders', 'order_items', 'order_events', 'partner_requests', 'content_reports', 'audit_log', 'rituals', 'ritual_variants', 'variant_items', 'offering_items', 'price_reference', 'prayers', 'articles', 'reminders', 'cart_items', 'supplier_private', 'supplier_settlements']);
 
 // Giới hạn số câu hỏi trợ lý mỗi ngày (giữ trong bộ nhớ, đủ cho bản demo; khởi động lại thì đếm lại)
 const CHAT_DAILY_LIMIT = Number(process.env.CHAT_DAILY_LIMIT) || 40;

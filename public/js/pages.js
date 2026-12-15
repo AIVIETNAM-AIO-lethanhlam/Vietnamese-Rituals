@@ -1089,13 +1089,37 @@
     if (!s) { el.innerHTML = noShop; return; }
     const prods = await API.select('supplier_products', { eq: { supplier_id: s.id }, order: 'name' }).catch(() => []);
     const branches = Array.isArray(s.branches) ? s.branches : [];
+    const priv = await privOf(s.id);
+    const extraPhones = Array.isArray(priv.phones) ? priv.phones : [];
     el.innerHTML = `<div class="fcard"><div class="section-head" style="margin-bottom:10px"><h3 style="margin:0">${esc(s.name)}</h3><span class="s-status${s.verified ? ' ok' : ''}">${s.verified ? 'Đã xác minh' : 'Chưa xác minh'}</span></div>
-        <dl class="kv"><dt>Email nhận đơn</dt><dd>${esc(s.email || '—')}</dd><dt>Điện thoại</dt><dd>${esc(s.phone || '—')}</dd><dt>Người liên hệ</dt><dd>${esc(s.contact_name || '—')}</dd><dt>Khu vực giao</dt><dd>${esc(s.delivery_area || s.province || '—')}</dd><dt>Địa chỉ chính</dt><dd>${esc(s.address || '—')}</dd></dl>
+        <dl class="kv"><dt>Email nhận đơn</dt><dd>${esc(s.email || '—')}</dd><dt>Điện thoại</dt><dd>${esc(s.phone || '—')}</dd><dt>Chủ cửa hàng</dt><dd>${esc(priv.owner_name || s.contact_name || '—')}${priv.owner_email ? ` · ${esc(priv.owner_email)}` : ''}</dd>${extraPhones.length ? `<dt>Số điện thoại khác</dt><dd>${extraPhones.map(esc).join(', ')}</dd>` : ''}<dt>Khu vực giao</dt><dd>${esc(s.delivery_area || s.province || '—')}</dd><dt>Địa chỉ chính</dt><dd>${esc(s.address || '—')}</dd></dl>
         ${branches.length ? `<h4 style="margin:16px 0 6px">Chi nhánh</h4>${branches.map((b) => `<div class="branch"><strong>${esc(b.name || '')}</strong><div class="small">${esc(b.address || '')}${b.phone ? ` · ${esc(b.phone)}` : ''}</div></div>`).join('')}` : ''}
-        <p class="note-f" style="margin:16px 0 0">Thông tin và sản phẩm do quản trị viên ${esc('Nghi Lễ Việt')} cập nhật. Muốn sửa giá, thêm món hay đổi email nhận đơn, gửi yêu cầu về <a href="mailto:hotro@nghileviet.vn">hotro@nghileviet.vn</a>.</p>
+        <p class="note-f" style="margin:16px 0 0">Thông tin cửa hàng và sản phẩm do quản trị viên Nghi Lễ Việt cập nhật (riêng thông tin nhận tiền bên dưới bạn tự sửa được). Muốn sửa giá, thêm món hay đổi email nhận đơn, gửi yêu cầu về <a href="mailto:hotro@nghileviet.vn">hotro@nghileviet.vn</a>.</p>
         <a class="btn light small" style="margin-top:12px" href="/nha-cung-cap/${esc(s.slug)}">Xem trang cửa hàng công khai</a></div>
+      <form class="fcard bank-card" data-bank style="margin-top:20px" novalidate><div class="section-head" style="margin-bottom:12px"><h3 style="margin:0">Thông tin nhận tiền</h3><span class="small muted">Phí trung gian: <strong>${Number(priv.commission_rate ?? 10)}%</strong> mỗi đơn</span></div>
+        ${bankFields(priv, 'sb')}
+        <p class="form-error small" role="alert" hidden></p>
+        <button class="btn" type="submit">Lưu thông tin nhận tiền</button>${priv.updated_at && priv.bank_account ? `<span class="small muted" style="margin-left:10px">Cập nhật lần cuối ${dt(priv.updated_at)}</span>` : ''}</form>
+      <div data-my-settle></div>
       <h3 style="margin:24px 0 10px">Sản phẩm đang bán (${prods.length})</h3>
       ${prods.length ? `<div class="table-scroll"><table class="f-table"><thead><tr><th>Sản phẩm</th><th>Quy cách &amp; giá</th><th>Trạng thái</th></tr></thead><tbody>${prods.map((p) => `<tr><td><a href="/san-pham/${esc(p.slug)}"><strong>${esc(p.name)}</strong></a><div class="small muted">${esc(p.unit || '')}</div></td><td class="small">${(p.options && p.options.length ? p.options : [{ name: 'Tiêu chuẩn', price: p.price_low }]).map((o) => `${esc(o.name)}: ${vnd(o.price)}`).join('<br>')}</td><td>${p.status === 'approved' ? (p.in_stock ? 'Đang bán' : 'Tạm hết') : 'Ẩn'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Chưa có sản phẩm. Quản trị viên sẽ đăng sản phẩm theo thông tin bạn gửi.</p>'}`;
+    const bf = $('[data-bank]', el);
+    wireBank(bf);
+    bf.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = $('.form-error', bf);
+      const b = bankRow(formData(bf));
+      const problem = b.bank_account && !/^[0-9]{6,20}$/.test(b.bank_account) ? 'Số tài khoản chỉ gồm số (6–20 chữ số).' : (b.bank_account || b.bank_name || b.bank_holder) && !(b.bank_account && b.bank_name && b.bank_holder) ? 'Điền đủ ngân hàng, số tài khoản và tên chủ tài khoản.' : '';
+      err.hidden = !problem; err.textContent = problem;
+      if (problem) return;
+      const btn = $('button[type=submit]', bf);
+      btn.disabled = true;
+      try { await API.rpc('seller_update_bank', { p_supplier_id: s.id, p: b }); toast('Đã lưu thông tin nhận tiền'); } catch (x) { err.hidden = false; err.textContent = x.message; }
+      btn.disabled = false;
+    });
+    // Lịch sử nhận tiền gần đây
+    const st = await API.select('supplier_settlements', { eq: { supplier_id: s.id }, order: '-day', limit: 10 }).catch(() => []);
+    if (st.length) $('[data-my-settle]', el).innerHTML = `<h3 style="margin:24px 0 10px">Tiền Nghi Lễ Việt đã chuyển</h3><div class="table-scroll"><table class="f-table"><thead><tr><th>Ngày bán</th><th>Số đơn</th><th>Khách trả</th><th>Phí</th><th>Bạn nhận</th><th>Trạng thái</th></tr></thead><tbody>${st.map((r) => `<tr><td>${dayVN(r.day)}</td><td>${r.orders_count}</td><td>${vnd(r.gross)}</td><td>${vnd(r.fee)} <span class="small muted">(${Number(r.commission_rate)}%)</span></td><td><strong>${vnd(r.payout)}</strong></td><td>${r.paid_at ? `<span class="s-status ok">Đã chuyển</span> <span class="small muted">${dt(r.paid_at)}</span>` : 'Chưa chuyển'}</td></tr>`).join('')}</tbody></table></div>`;
   };
 
   // ================= Quản trị =================
@@ -1115,7 +1139,7 @@
       <div class="kpis"><div class="kpi hot"><span>Đang giao hàng</span><strong>${o.orders_shipping}</strong></div><div class="kpi"><span>Giao thành công 30 ngày</span><strong>${o.orders_done_30d}</strong></div><div class="kpi"><span>Đã thanh toán 30 ngày</span><strong>${o.orders_paid_30d}</strong></div><div class="kpi"><span>Doanh thu 30 ngày</span><strong>${vnd(o.revenue_30d)}</strong></div>
         <div class="kpi"><span>Người dùng</span><strong>${o.users}</strong></div><div class="kpi"><span>Nhà cung cấp hoạt động</span><strong>${o.suppliers}</strong></div><div class="kpi"><span>Sản phẩm đang bán</span><strong>${o.products}</strong></div><div class="kpi"><span>Kế hoạch đã tạo</span><strong>${o.plans}</strong></div></div>
       <div class="grid2" style="align-items:start"><div class="fcard"><div class="section-head" style="margin-bottom:10px"><h3 style="margin:0">Giao dịch gần đây</h3><a class="small" href="/admin/don-hang">Tất cả đơn</a></div>${recent.length ? recent.map((r) => `<div class="cl-row"><div><strong>${esc(r.code)}</strong><div class="sub">${esc(sups[r.supplier_id]?.name || '')} · ${vnd(r.total)}</div></div><div class="pills">${ost(r.status)}${payPill(r.payment_status)}</div></div>`).join('') : '<p class="muted small">Chưa có giao dịch.</p>'}</div>
-        <div class="fcard"><h3>Cần xử lý</h3><ul style="margin:0;padding-left:18px;line-height:2"><li><a href="/admin/don-hang?tt=st:dang_giao">${o.orders_shipping} đơn đang giao hàng</a></li><li><a href="/admin/hop-tac">${o.partner_new} yêu cầu hợp tác mới</a></li><li><a href="/admin/nguoi-dung">${o.open_reports} báo cáo nội dung chưa xem</a></li><li><a href="/admin/le-vat">Cập nhật bảng giá tham khảo trước mùa lễ</a></li></ul></div></div>`;
+        <div class="fcard"><h3>Cần xử lý</h3><ul style="margin:0;padding-left:18px;line-height:2"><li><a href="/admin/doi-soat">Đối soát và chuyển tiền cho cửa hàng hôm nay</a></li><li><a href="/admin/don-hang?tt=st:dang_giao">${o.orders_shipping} đơn đang giao hàng</a></li><li><a href="/admin/hop-tac">${o.partner_new} yêu cầu hợp tác mới</a></li><li><a href="/admin/nguoi-dung">${o.open_reports} báo cáo nội dung chưa xem</a></li><li><a href="/admin/le-vat">Cập nhật bảng giá tham khảo trước mùa lễ</a></li></ul></div></div>`;
   };
   Pages['admin-orders'] = async () => {
     const el = app();
@@ -1201,26 +1225,115 @@
   // ---------- Nhà cung cấp ----------
   const branchesText = (b) => (Array.isArray(b) ? b : []).map((x) => [x.name, x.address, x.phone].filter(Boolean).join(' | ')).join('\n');
   const parseBranches = (s) => pairs(s).map(([name, address, phone]) => ({ name: name || '', address: address || '', phone: phone || '' })).filter((b) => b.name || b.address);
-  async function supplierEditor(s = {}) {
-    const body = `<div class="wide-form"></div><div class="row"><div class="field" style="flex:2"><label for="as-name">Tên cửa hàng</label><input id="as-name" name="name" required value="${esc(s.name || '')}"></div><div class="field"><label for="as-slug">Slug</label><input id="as-slug" name="slug" value="${esc(s.slug || '')}" placeholder="tự tạo"></div></div>
-      <div class="row"><div class="field"><label for="as-email">Email nhận đơn</label><input id="as-email" name="email" type="email" required value="${esc(s.email || '')}"></div><div class="field"><label for="as-phone">Điện thoại</label><input id="as-phone" name="phone" value="${esc(s.phone || '')}"></div><div class="field"><label for="as-zalo">Zalo</label><input id="as-zalo" name="zalo" value="${esc(s.zalo || '')}"></div></div>
-      <div class="row"><div class="field"><label for="as-ct">Người liên hệ</label><input id="as-ct" name="contact_name" value="${esc(s.contact_name || '')}"></div><div class="field"><label for="as-type">Loại hình</label><input id="as-type" name="type" value="${esc(s.type || '')}" placeholder="Cửa hàng mâm cúng…"></div><div class="field"><label for="as-prov">Tỉnh / thành</label><input id="as-prov" name="province" value="${esc(s.province || '')}"></div></div>
+  // ---------- Thông tin nhận tiền (dùng chung cho quản trị và nhà cung cấp) ----------
+  const BANKS = ['Vietcombank', 'VietinBank', 'BIDV', 'Agribank', 'Techcombank', 'MB Bank', 'ACB', 'VPBank', 'TPBank', 'Sacombank', 'HDBank', 'VIB', 'SHB', 'OCB', 'SeABank', 'MSB', 'Eximbank', 'LPBank', 'Nam A Bank', 'Bac A Bank', 'Cake by VPBank', 'Timo'];
+  const bankFields = (b = {}, pre = 'bk') => `<datalist id="${pre}-banks">${BANKS.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+      <div class="row"><div class="field"><label for="${pre}-name">Ngân hàng</label><input id="${pre}-name" name="bank_name" list="${pre}-banks" value="${esc(b.bank_name || '')}" placeholder="Ví dụ: Vietcombank"></div>
+        <div class="field"><label for="${pre}-acc">Số tài khoản</label><input id="${pre}-acc" name="bank_account" inputmode="numeric" value="${esc(b.bank_account || '')}" placeholder="Chỉ gồm số"></div></div>
+      <div class="field"><label for="${pre}-holder">Tên chủ tài khoản</label><input id="${pre}-holder" name="bank_holder" value="${esc(b.bank_holder || '')}" placeholder="VIẾT HOA KHÔNG DẤU, đúng như trên thẻ" style="text-transform:uppercase"></div>
+      <div class="field"><span class="lbl">Ảnh mã QR nhận tiền</span>
+        <div class="qr-pick"><div class="qr-box" data-qr-box>${b.bank_qr ? `<img src="${esc(b.bank_qr)}" alt="Mã QR ngân hàng">` : '<span class="small muted">Chưa có ảnh</span>'}</div>
+          <div><label class="btn small light" for="${pre}-qr">Chọn ảnh QR</label><input id="${pre}-qr" type="file" accept="image/*" data-qr-file hidden>
+            <button type="button" class="linkish small" data-qr-clear${b.bank_qr ? '' : ' hidden'}>Xóa ảnh</button></div></div>
+        <input type="hidden" name="bank_qr" value="${esc(b.bank_qr || '')}"></div>`;
+  // Đọc ảnh QR, thu nhỏ còn tối đa 520px để lưu gọn
+  function qrDataUrl(file, max = 520) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onerror = () => reject(new Error('Không đọc được ảnh'));
+      r.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('File này không phải ảnh'));
+        img.onload = () => {
+          const k = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          const g = c.getContext('2d');
+          g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+          g.drawImage(img, 0, 0, c.width, c.height);
+          let out = c.toDataURL('image/png');
+          if (out.length > 450000) out = c.toDataURL('image/jpeg', 0.85);
+          resolve(out);
+        };
+        img.src = r.result;
+      };
+      r.readAsDataURL(file);
+    });
+  }
+  function wireBank(root) {
+    const file = $('[data-qr-file]', root);
+    if (!file) return;
+    const hidden = $('input[name=bank_qr]', root);
+    const box = $('[data-qr-box]', root);
+    const clear = $('[data-qr-clear]', root);
+    file.addEventListener('change', async () => {
+      const f = file.files[0];
+      if (!f) return;
+      try {
+        const data = await qrDataUrl(f);
+        hidden.value = data;
+        box.innerHTML = `<img src="${data}" alt="Mã QR ngân hàng">`;
+        clear.hidden = false;
+      } catch (x) { toast(x.message, 4000); }
+      file.value = '';
+    });
+    clear.addEventListener('click', () => { hidden.value = ''; box.innerHTML = '<span class="small muted">Chưa có ảnh</span>'; clear.hidden = true; });
+  }
+  const bankRow = (f) => ({ bank_name: (f.bank_name || '').trim() || null, bank_account: String(f.bank_account || '').replace(/\s/g, '') || null, bank_holder: String(f.bank_holder || '').trim().toUpperCase() || null, bank_qr: f.bank_qr || null });
+  const phoneRow = (v = '') => `<div class="phone-row"><input name="phone_extra" type="tel" value="${esc(v)}" placeholder="Số điện thoại khác" aria-label="Số điện thoại khác"><button type="button" class="icon-btn" data-phone-del aria-label="Xóa số này">✕</button></div>`;
+  function wirePhones(root) {
+    root.addEventListener('click', (e) => {
+      if (e.target.closest('[data-phone-add]')) { $('[data-phones]', root).insertAdjacentHTML('beforeend', phoneRow()); $$('[name=phone_extra]', root).pop().focus(); }
+      const del = e.target.closest('[data-phone-del]');
+      if (del) del.closest('.phone-row').remove();
+    });
+  }
+  const privOf = async (id) => (id ? await API.one('supplier_private', { eq: { supplier_id: id } }).catch(() => null) : null) || {};
+
+  async function supplierEditor(s = {}, priv = null) {
+    priv = priv || (await privOf(s.id));
+    const phones = Array.isArray(priv.phones) ? priv.phones : [];
+    const body = `<div class="wide-form"></div>
+      <h4 class="form-sec">Cửa hàng</h4>
+      <div class="row"><div class="field" style="flex:2"><label for="as-name">Tên cửa hàng</label><input id="as-name" name="name" required value="${esc(s.name || '')}"></div><div class="field"><label for="as-slug">Slug</label><input id="as-slug" name="slug" value="${esc(s.slug || '')}" placeholder="tự tạo"></div></div>
+      <div class="row"><div class="field"><label for="as-email">Email cửa hàng (nhận đơn)</label><input id="as-email" name="email" type="email" required value="${esc(s.email || '')}"></div><div class="field"><label for="as-phone">Số điện thoại cửa hàng</label><input id="as-phone" name="phone" type="tel" value="${esc(s.phone || '')}"></div><div class="field"><label for="as-zalo">Zalo</label><input id="as-zalo" name="zalo" value="${esc(s.zalo || '')}"></div></div>
+      <h4 class="form-sec">Chủ cửa hàng</h4>
+      <div class="row"><div class="field"><label for="as-ct">Tên chủ cửa hàng</label><input id="as-ct" name="owner_name" value="${esc(priv.owner_name || s.contact_name || '')}"></div><div class="field"><label for="as-oe">Email chủ cửa hàng</label><input id="as-oe" name="owner_email" type="email" value="${esc(priv.owner_email || '')}"></div></div>
+      <div class="field"><span class="lbl">Số điện thoại khác (số 2, 3, 4…)</span><div data-phones>${phones.map(phoneRow).join('')}</div><button type="button" class="btn small light" data-phone-add style="margin-top:6px">+ Thêm số điện thoại</button></div>
+      <h4 class="form-sec">Thanh toán cho cửa hàng</h4>
+      <div class="row"><div class="field" style="max-width:220px"><label for="as-fee">Phí trung gian (%)</label><input id="as-fee" name="commission_rate" type="number" min="0" max="50" step="0.5" value="${priv.commission_rate ?? 10}"></div></div>
+      ${bankFields(priv, 'as-bk')}
+      <h4 class="form-sec">Địa chỉ &amp; hiển thị</h4>
+      <div class="row"><div class="field"><label for="as-type">Loại hình</label><input id="as-type" name="type" value="${esc(s.type || '')}" placeholder="Cửa hàng mâm cúng…"></div><div class="field"><label for="as-prov">Tỉnh / thành</label><input id="as-prov" name="province" value="${esc(s.province || '')}"></div></div>
       <div class="field"><label for="as-addr">Địa chỉ chính</label><input id="as-addr" name="address" value="${esc(s.address || '')}"></div>
       <div class="field"><label for="as-br">Chi nhánh (mỗi dòng: tên | địa chỉ | điện thoại)</label><textarea id="as-br" name="branches" rows="3">${esc(branchesText(s.branches))}</textarea></div>
       <div class="row"><div class="field"><label for="as-area">Khu vực giao</label><input id="as-area" name="delivery_area" value="${esc(s.delivery_area || '')}"></div><div class="field"><label for="as-hours">Giờ mở cửa</label><input id="as-hours" name="hours" value="${esc((s.opening_hours && s.opening_hours.text) || '')}" placeholder="7:00 – 20:00 hằng ngày"></div></div>
       <div class="field"><label for="as-desc">Giới thiệu</label><textarea id="as-desc" name="description" rows="2">${esc(s.description || '')}</textarea></div>
       <div class="row"><div class="field"><label for="as-logo">Logo (URL)</label><input id="as-logo" name="logo_url" value="${esc(s.logo_url || '')}"></div><div class="field"><label for="as-cover">Ảnh bìa (URL)</label><input id="as-cover" name="cover_url" value="${esc(s.cover_url || '')}"></div></div>
       <div class="row"><div class="field"><label for="as-st">Trạng thái</label><select id="as-st" name="status">${[['approved', 'Đang hoạt động'], ['pending', 'Chờ duyệt'], ['hidden', 'Tạm ẩn'], ['rejected', 'Từ chối']].map(([k, t]) => `<option value="${k}"${(s.status || 'approved') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div><label class="check" style="align-self:center"><input type="checkbox" name="verified"${s.verified ? ' checked' : ''}> Đã xác minh</label></div>`;
-    const { value, form } = await dialog(s.id ? 'Sửa nhà cung cấp' : 'Thêm nhà cung cấp', body, [{ label: 'Hủy', value: null }, { label: 'Lưu', value: 'save', primary: true }]);
+    const dlgP = dialog(s.id ? 'Sửa nhà cung cấp' : 'Thêm nhà cung cấp', body, [{ label: 'Hủy', value: null }, { label: 'Lưu', value: 'save', primary: true }]);
+    const dlg = $$('dialog').pop();
+    wireBank(dlg); wirePhones(dlg);
+    const { value, form } = await dlgP;
     if (value !== 'save') return null;
     const f = formData(form);
-    if (!f.name.trim() || !/^\S+@\S+\.\S+$/.test(f.email)) { toast('Cần tên cửa hàng và email nhận đơn hợp lệ', 4000); return supplierEditor({ ...s, ...f, branches: parseBranches(f.branches) }); }
-    const row = { name: f.name.trim(), slug: f.slug.trim() || slugify(f.name), email: f.email.trim().toLowerCase(), phone: f.phone || null, zalo: f.zalo || null, contact_name: f.contact_name || null, type: f.type || null, province: f.province || null, address: f.address || null, branches: parseBranches(f.branches), delivery_area: f.delivery_area || null, opening_hours: f.hours ? { text: f.hours } : {}, description: f.description || null, logo_url: f.logo_url || null, cover_url: f.cover_url || null, status: f.status, verified: !!f.verified, verified_at: f.verified ? s.verified_at || new Date().toISOString() : null, updated_at: new Date().toISOString() };
+    const extra = $$('[name=phone_extra]', form).map((i) => i.value.trim()).filter(Boolean);
+    const p2 = { owner_name: (f.owner_name || '').trim() || null, owner_email: (f.owner_email || '').trim().toLowerCase() || null, phones: extra, commission_rate: Math.min(50, Math.max(0, Number(f.commission_rate) || 0)), ...bankRow(f) };
+    const retry = (msg) => { toast(msg, 4000); return supplierEditor({ ...s, ...f, branches: parseBranches(f.branches) }, { ...priv, ...p2 }); };
+    if (!f.name.trim() || !/^\S+@\S+\.\S+$/.test(f.email)) return retry('Cần tên cửa hàng và email nhận đơn hợp lệ');
+    if (p2.owner_email && !/^\S+@\S+\.\S+$/.test(p2.owner_email)) return retry('Email chủ cửa hàng chưa đúng');
+    const badPhone = [f.phone, ...extra].find((x) => x && !/^\+?[0-9 .]{9,16}$/.test(x));
+    if (badPhone) return retry(`Số điện thoại “${badPhone}” chưa đúng`);
+    if (p2.bank_account && !/^[0-9]{6,20}$/.test(p2.bank_account)) return retry('Số tài khoản chỉ gồm số (6–20 chữ số)');
+    const row = { name: f.name.trim(), slug: f.slug.trim() || slugify(f.name), email: f.email.trim().toLowerCase(), phone: f.phone || null, zalo: f.zalo || null, contact_name: p2.owner_name, type: f.type || null, province: f.province || null, address: f.address || null, branches: parseBranches(f.branches), delivery_area: f.delivery_area || null, opening_hours: f.hours ? { text: f.hours } : {}, description: f.description || null, logo_url: f.logo_url || null, cover_url: f.cover_url || null, status: f.status, verified: !!f.verified, verified_at: f.verified ? s.verified_at || new Date().toISOString() : null, updated_at: new Date().toISOString() };
     try {
-      const saved = s.id ? await API.update('suppliers', { eq: { id: s.id } }, row) : await API.insert('suppliers', row);
+      const saved = (s.id ? await API.update('suppliers', { eq: { id: s.id } }, row) : await API.insert('suppliers', row))[0];
+      const privRow = { ...p2, updated_at: new Date().toISOString() };
+      const had = await API.one('supplier_private', { eq: { supplier_id: saved.id } }).catch(() => null);
+      if (had) await API.update('supplier_private', { eq: { supplier_id: saved.id } }, privRow); else await API.insert('supplier_private', { supplier_id: saved.id, ...privRow });
       await refreshCache();
       toast('Đã lưu nhà cung cấp');
-      return saved[0];
+      return saved;
     } catch (x) { toast(/duplicate|unique/i.test(x.message) ? 'Slug đã có, hãy đổi' : x.message, 4500); return null; }
   }
   async function accountDialog(s) {
@@ -1245,11 +1358,12 @@
     let list = [];
     const render = async () => {
       list = await API.select('suppliers', { order: 'name' });
+      const priv = Object.fromEntries((await API.select('supplier_private', { select: 'supplier_id,bank_name,bank_account,commission_rate,phones' }).catch(() => [])).map((r) => [r.supplier_id, r]));
       const counts = {};
       (await API.select('supplier_products', { select: 'id,supplier_id' }).catch(() => [])).forEach((p) => (counts[p.supplier_id] = (counts[p.supplier_id] || 0) + 1));
       const ST = { approved: 'Hoạt động', pending: 'Chờ duyệt', hidden: 'Tạm ẩn', rejected: 'Từ chối' };
       el.innerHTML = `<div class="section-head"><h1 style="margin:0">Nhà cung cấp</h1><button class="btn" data-new>Thêm nhà cung cấp</button></div>
-        <div class="table-scroll"><table class="f-table"><thead><tr><th>Cửa hàng</th><th>Liên hệ</th><th>Chi nhánh</th><th>Sản phẩm</th><th>Tài khoản</th><th>Trạng thái</th><th></th></tr></thead><tbody>${list.map((s) => `<tr><td><strong>${esc(s.name)}</strong><div class="small muted">ID ${s.id} · ${esc(s.province || '')}</div></td><td class="small">${esc(s.email || '—')}<br>${esc(s.phone || '')}</td><td>${(s.branches || []).length}</td><td><a href="/admin/san-pham?ncc=${s.id}">${counts[s.id] || 0}</a></td><td class="small">${s.owner_id ? 'Đã có <button class="linkish small" data-reset="' + s.id + '">Đặt lại mật khẩu</button>' : `<button class="btn small soft" data-account="${s.id}">Tạo tài khoản</button>`}</td><td>${ST[s.status] || s.status}${s.verified ? ' · <span class="s-status ok">Xác minh</span>' : ''}</td><td><button class="linkish small" data-edit="${s.id}">Sửa</button></td></tr>`).join('')}</tbody></table></div>`;
+        <div class="table-scroll"><table class="f-table"><thead><tr><th>Cửa hàng</th><th>Liên hệ</th><th>Chi nhánh</th><th>Sản phẩm</th><th>Nhận tiền</th><th>Tài khoản</th><th>Trạng thái</th><th></th></tr></thead><tbody>${list.map((s) => `<tr><td><strong>${esc(s.name)}</strong><div class="small muted">ID ${s.id} · ${esc(s.province || '')}</div></td><td class="small">${esc(s.email || '—')}<br>${esc(s.phone || '')}${(priv[s.id]?.phones || []).length ? ` <span class="muted">+${priv[s.id].phones.length} số</span>` : ''}</td><td>${(s.branches || []).length}</td><td><a href="/admin/san-pham?ncc=${s.id}">${counts[s.id] || 0}</a></td><td class="small">${priv[s.id]?.bank_account ? `${esc(priv[s.id].bank_name || '')}<br><span class="muted">${esc(priv[s.id].bank_account)}</span>` : '<span class="warn-text">Chưa có</span>'}<div class="muted">Phí ${Number(priv[s.id]?.commission_rate ?? 10)}%</div></td><td class="small">${s.owner_id ? 'Đã có <button class="linkish small" data-reset="' + s.id + '">Đặt lại mật khẩu</button>' : `<button class="btn small soft" data-account="${s.id}">Tạo tài khoản</button>`}</td><td>${ST[s.status] || s.status}${s.verified ? ' · <span class="s-status ok">Xác minh</span>' : ''}</td><td><button class="linkish small" data-edit="${s.id}">Sửa</button></td></tr>`).join('')}</tbody></table></div>`;
     };
     await render();
     el.addEventListener('click', async (e) => {
@@ -1261,6 +1375,189 @@
       if (ac) { await accountDialog(find(ac.dataset.account)); return render(); }
       const rs = e.target.closest('[data-reset]');
       if (rs) resetPasswordDialog(find(rs.dataset.reset));
+    });
+  };
+
+  // ================= Đối soát & báo cáo doanh thu =================
+  // Ngày theo giờ Việt Nam (UTC+7) của một thời điểm
+  const vnDay = (iso) => new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(0, 10);
+  const dayVN = (d) => { const [y, m, dd] = String(d).slice(0, 10).split('-'); return `${dd}/${m}/${y}`; };
+  const WD = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
+  const shiftDay = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+  const feeOf = (amount, rate) => Math.round((amount * Number(rate)) / 100);
+  // Đơn được tính tiền: khách đã thanh toán và đơn không bị hủy. Ngày = ngày khách thanh toán (giờ VN).
+  async function paidOrders() {
+    const orders = (await API.select('orders', { eq: { payment_status: 'da_thanh_toan' }, order: 'paid_at' }).catch(() => [])).filter((o) => o.status !== 'da_huy');
+    orders.forEach((o) => (o.day = vnDay(o.paid_at || o.created_at)));
+    return orders;
+  }
+  async function itemsOf(orders) {
+    const ids = orders.map((o) => o.id);
+    const out = [];
+    for (let i = 0; i < ids.length; i += 120) out.push(...(await API.select('order_items', { in: { order_id: ids.slice(i, i + 120) } }).catch(() => [])));
+    return out;
+  }
+  const copyBtn = (text, label = 'Sao chép') => `<button type="button" class="linkish small" data-copy="${esc(text)}">${label}</button>`;
+  function wireCopy(el) {
+    el.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-copy]');
+      if (!b) return;
+      try { await navigator.clipboard.writeText(b.dataset.copy); toast('Đã sao chép: ' + b.dataset.copy); } catch { toast('Không sao chép được, hãy chọn và chép tay', 3500); }
+    });
+  }
+
+  Pages['admin-settle'] = async () => {
+    const el = app();
+    if (!guardEditor(el, true)) return;
+    let day = qs('ngay') && /^\d{4}-\d{2}-\d{2}$/.test(qs('ngay')) ? qs('ngay') : vnDay(new Date().toISOString());
+    let all = [], sups = {}, priv = {}, settles = [];
+    const load = async () => {
+      [all, sups, priv, settles] = await Promise.all([
+        paidOrders(),
+        API.select('suppliers', { select: 'id,name,slug,phone,email,contact_name' }).then((r) => Object.fromEntries(r.map((x) => [x.id, x]))).catch(() => ({})),
+        API.select('supplier_private').then((r) => Object.fromEntries(r.map((x) => [x.supplier_id, x]))).catch(() => ({})),
+        API.select('supplier_settlements').catch(() => []),
+      ]);
+    };
+    const groupDay = async (d) => {
+      const orders = all.filter((o) => o.day === d);
+      const items = await itemsOf(orders);
+      const bySup = {};
+      orders.forEach((o) => {
+        const rate = priv[o.supplier_id]?.commission_rate ?? 10;
+        const g = (bySup[o.supplier_id] ||= { supplier_id: o.supplier_id, rate: Number(rate), orders: [], lines: [], gross: 0, fee: 0, qty: 0 });
+        g.orders.push(o);
+        items.filter((i) => i.order_id === o.id).forEach((i) => {
+          const amount = i.unit_price * i.qty;
+          const fee = feeOf(amount, g.rate);
+          g.lines.push({ ...i, code: o.code, amount, fee, payout: amount - fee });
+          g.gross += amount; g.fee += fee; g.qty += i.qty;
+        });
+      });
+      return Object.values(bySup).map((g) => ({ ...g, payout: g.gross - g.fee, settle: settles.find((x) => x.supplier_id === g.supplier_id && String(x.day).slice(0, 10) === d) })).sort((a, b) => b.gross - a.gross);
+    };
+    // Tóm tắt các ngày gần đây (để thấy ngày nào còn chưa chuyển tiền)
+    const recentDays = () => {
+      const m = {};
+      all.forEach((o) => {
+        const r = (m[o.day] ||= { day: o.day, total: 0, sups: new Set() });
+        r.total += o.total; r.sups.add(o.supplier_id);
+      });
+      return Object.values(m).sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, 10).map((r) => ({ ...r, paid: [...r.sups].filter((id) => settles.some((x) => x.supplier_id === id && String(x.day).slice(0, 10) === r.day && x.paid_at)).length }));
+    };
+    const render = async () => {
+      const groups = await groupDay(day);
+      const tot = groups.reduce((a, g) => ({ gross: a.gross + g.gross, fee: a.fee + g.fee, payout: a.payout + g.payout, done: a.done + (g.settle?.paid_at ? g.payout : 0) }), { gross: 0, fee: 0, payout: 0, done: 0 });
+      const wd = WD[new Date(day + 'T12:00:00Z').getUTCDay()];
+      const days = recentDays();
+      el.innerHTML = `<div class="section-head"><h1 style="margin:0">Đối soát hằng ngày</h1></div>
+        <div class="settle-bar"><button class="btn small light" data-day="${shiftDay(day, -1)}" aria-label="Ngày trước">‹ Ngày trước</button>
+          <label class="settle-date"><span class="sr-only">Chọn ngày</span><input type="date" value="${day}" data-pick-day></label><strong>${wd}, ${dayVN(day)}</strong>
+          <button class="btn small light" data-day="${shiftDay(day, 1)}" aria-label="Ngày sau">Ngày sau ›</button>
+          ${day !== vnDay(new Date().toISOString()) ? `<button class="linkish small" data-day="${vnDay(new Date().toISOString())}">Về hôm nay</button>` : ''}</div>
+        ${days.length ? `<div class="settle-days" aria-label="Các ngày có đơn đã thanh toán">${days.map((r) => `<button class="sday${r.day === day ? ' on' : ''}${r.paid === r.sups.size ? ' done' : ''}" data-day="${r.day}"><span>${dayVN(r.day).slice(0, 5)}</span><strong>${vnd(r.total)}</strong><small>${r.paid === r.sups.size ? 'Đã chuyển đủ' : `Còn ${r.sups.size - r.paid}/${r.sups.size} shop`}</small></button>`).join('')}</div>` : ''}
+        <div class="kpis"><div class="kpi"><span>Khách đã trả</span><strong>${vnd(tot.gross)}</strong></div><div class="kpi"><span>Phí Nghi Lễ Việt thu</span><strong>${vnd(tot.fee)}</strong></div><div class="kpi hot"><span>Cần chuyển cho cửa hàng</span><strong>${vnd(tot.payout)}</strong></div><div class="kpi"><span>Đã chuyển</span><strong>${vnd(tot.done)}</strong></div></div>
+        ${groups.length ? groups.map((g) => {
+          const s = sups[g.supplier_id] || { name: 'Nhà cung cấp #' + g.supplier_id };
+          const p = priv[g.supplier_id] || {};
+          const paid = !!g.settle?.paid_at;
+          const changed = paid && (g.settle.payout !== g.payout || g.settle.orders_count !== g.orders.length);
+          const memo = `NLV ${dayVN(day).slice(0, 5)} ${s.name}`.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9 /]/g, '').replace(/\s+/g, ' ').trim().slice(0, 50);
+          return `<section class="settle-card${paid ? ' paid' : ''}" data-sup="${g.supplier_id}">
+            <header><div><h3>${esc(s.name)}</h3><div class="small muted">${g.orders.length} đơn · ${g.qty} sản phẩm · phí ${g.rate}%${s.phone ? ` · ${esc(s.phone)}` : ''}</div></div>
+              <label class="settle-check"><input type="checkbox" data-mark${paid ? ' checked' : ''}><span>${paid ? `Đã chuyển tiền<small>${dt(g.settle.paid_at)}</small>` : 'Đánh dấu đã chuyển tiền'}</span></label></header>
+            ${changed ? `<p class="warn-box small">Có thay đổi sau khi đánh dấu: lúc đó chuyển ${vnd(g.settle.payout)} cho ${g.settle.orders_count} đơn, nay là ${vnd(g.payout)} cho ${g.orders.length} đơn. Bỏ dấu rồi đánh dấu lại sau khi chuyển phần chênh lệch.</p>` : ''}
+            <div class="settle-body"><div class="table-scroll"><table class="f-table settle-table"><thead><tr><th>Đơn</th><th>Sản phẩm</th><th class="num">Đơn giá</th><th class="num">SL</th><th class="num">Thành tiền</th><th class="num">Phí thu</th><th class="num">Trả shop</th></tr></thead>
+              <tbody>${g.lines.map((l) => `<tr><td class="small">${esc(l.code)}</td><td>${esc(l.name)}${l.option_name ? `<div class="small muted">${esc(l.option_name)}</div>` : ''}</td><td class="num">${vnd(l.unit_price)}</td><td class="num">${l.qty}</td><td class="num">${vnd(l.amount)}</td><td class="num muted">${vnd(l.fee)}</td><td class="num">${vnd(l.payout)}</td></tr>`).join('')}</tbody>
+              <tfoot><tr><td colspan="3">Tổng cộng</td><td class="num">${g.qty}</td><td class="num">${vnd(g.gross)}</td><td class="num">${vnd(g.fee)}</td><td class="num"><strong>${vnd(g.payout)}</strong></td></tr></tfoot></table></div>
+              <aside class="pay-to">${p.bank_qr ? `<img class="pay-qr" src="${esc(p.bank_qr)}" alt="Mã QR ngân hàng của ${esc(s.name)}">` : '<div class="pay-qr empty small muted">Chưa có ảnh QR</div>'}
+                ${p.bank_account ? `<dl class="kv"><dt>Ngân hàng</dt><dd>${esc(p.bank_name || '—')}</dd><dt>Số tài khoản</dt><dd><strong>${esc(p.bank_account)}</strong> ${copyBtn(p.bank_account)}</dd><dt>Chủ tài khoản</dt><dd>${esc(p.bank_holder || '—')}</dd></dl>` : `<p class="warn-text small">Cửa hàng chưa có thông tin ngân hàng. <a href="/admin/nha-cung-cap">Thêm ở trang Nhà cung cấp</a>.</p>`}
+                <div class="pay-amt"><span>Số tiền cần chuyển</span><strong>${vnd(g.payout)}</strong>${copyBtn(String(g.payout), 'Sao chép số tiền')}</div>
+                <div class="small">Nội dung chuyển khoản: <code>${esc(memo)}</code> ${copyBtn(memo)}</div></aside></div>
+          </section>`;
+        }).join('') : `<div class="empty-f"><h3>Ngày ${dayVN(day)} chưa có đơn nào được thanh toán</h3><p>Khi đơn được chuyển sang “Đã thanh toán”, đơn sẽ hiện ở đây để đối soát. Chọn một ngày khác ở trên.</p></div>`}`;
+      el._groups = groups;
+    };
+    await load();
+    await render();
+    wireCopy(el);
+    const go = async (d) => { day = d; history.replaceState(null, '', '/admin/doi-soat?ngay=' + d); await render(); };
+    el.addEventListener('click', (e) => { const b = e.target.closest('[data-day]'); if (b) go(b.dataset.day); });
+    el.addEventListener('change', async (e) => {
+      if (e.target.matches('[data-pick-day]') && e.target.value) return go(e.target.value);
+      if (!e.target.matches('[data-mark]')) return;
+      const card = e.target.closest('[data-sup]');
+      const g = el._groups.find((x) => String(x.supplier_id) === card.dataset.sup);
+      const on = e.target.checked;
+      if (on) {
+        const s = sups[g.supplier_id] || {};
+        const c = await dialog('Xác nhận đã chuyển tiền?', `<p>Đánh dấu đã chuyển <strong>${vnd(g.payout)}</strong> cho <strong>${esc(s.name || '')}</strong> (bán ngày ${dayVN(day)}, ${g.orders.length} đơn).</p>`, [{ label: 'Chưa', value: null }, { label: 'Đã chuyển', value: 'y', primary: true }]);
+        if (!c.value) { e.target.checked = false; return; }
+      }
+      const row = { orders_count: g.orders.length, gross: g.gross, commission_rate: g.rate, fee: g.fee, payout: g.payout, paid_at: on ? new Date().toISOString() : null, paid_by: on ? Auth.user?.id || null : null, updated_at: new Date().toISOString() };
+      try {
+        if (g.settle) await API.update('supplier_settlements', { eq: { id: g.settle.id } }, row);
+        else await API.insert('supplier_settlements', { supplier_id: g.supplier_id, day, ...row });
+        settles = await API.select('supplier_settlements').catch(() => settles);
+        toast(on ? 'Đã đánh dấu đã chuyển tiền' : 'Đã bỏ đánh dấu');
+        await render();
+      } catch (x) { e.target.checked = !on; toast(x.message, 4500); }
+    });
+  };
+
+  Pages['admin-report'] = async () => {
+    const el = app();
+    if (!guardEditor(el, true)) return;
+    const now = vnDay(new Date().toISOString());
+    let mode = qs('ky') === 'nam' ? 'nam' : 'thang';
+    let month = /^\d{4}-\d{2}$/.test(qs('thang') || '') ? qs('thang') : now.slice(0, 7);
+    let year = /^\d{4}$/.test(qs('nam') || '') ? qs('nam') : now.slice(0, 4);
+    const [all, supList, privList] = await Promise.all([paidOrders(), API.select('suppliers', { select: 'id,name' }).catch(() => []), API.select('supplier_private', { select: 'supplier_id,commission_rate' }).catch(() => [])]);
+    const items = await itemsOf(all);
+    const sups = Object.fromEntries(supList.map((s) => [s.id, s]));
+    const rate = Object.fromEntries(privList.map((p) => [p.supplier_id, Number(p.commission_rate)]));
+    const orderBy = Object.fromEntries(all.map((o) => [o.id, o]));
+    const years = [...new Set([now.slice(0, 4), ...all.map((o) => o.day.slice(0, 4))])].sort().reverse();
+    const render = () => {
+      const key = mode === 'nam' ? year : month;
+      const orders = all.filter((o) => o.day.startsWith(key));
+      const its = items.filter((i) => orderBy[i.order_id] && orderBy[i.order_id].day.startsWith(key));
+      const fee = (o) => feeOf(o.total, rate[o.supplier_id] ?? 10);
+      const gross = orders.reduce((a, o) => a + o.total, 0);
+      const fees = orders.reduce((a, o) => a + fee(o), 0);
+      const qty = its.reduce((a, i) => a + i.qty, 0);
+      // Biểu đồ: theo ngày trong tháng hoặc theo tháng trong năm
+      let buckets;
+      if (mode === 'nam') buckets = Array.from({ length: 12 }, (_, m) => { const k = `${year}-${String(m + 1).padStart(2, '0')}`; return { label: 'T' + (m + 1), k }; });
+      else { const [y, m] = month.split('-').map(Number); const n = new Date(Date.UTC(y, m, 0)).getUTCDate(); buckets = Array.from({ length: n }, (_, d) => ({ label: String(d + 1), k: `${month}-${String(d + 1).padStart(2, '0')}` })); }
+      buckets.forEach((b) => (b.v = orders.filter((o) => o.day.startsWith(b.k)).reduce((a, o) => a + o.total, 0)));
+      const max = Math.max(1, ...buckets.map((b) => b.v));
+      // Xếp hạng cửa hàng
+      const bySup = {};
+      orders.forEach((o) => { const r = (bySup[o.supplier_id] ||= { id: o.supplier_id, orders: 0, gross: 0, fee: 0, qty: 0 }); r.orders++; r.gross += o.total; r.fee += fee(o); });
+      its.forEach((i) => { const o = orderBy[i.order_id]; if (bySup[o.supplier_id]) bySup[o.supplier_id].qty += i.qty; });
+      const supRank = Object.values(bySup).sort((a, b) => b.gross - a.gross);
+      // Xếp hạng sản phẩm
+      const byProd = {};
+      its.forEach((i) => { const k = i.product_id || i.name; const r = (byProd[k] ||= { name: i.name, sup: orderBy[i.order_id].supplier_id, qty: 0, gross: 0, orders: new Set() }); r.qty += i.qty; r.gross += i.unit_price * i.qty; r.orders.add(i.order_id); });
+      const prodRank = Object.values(byProd).sort((a, b) => b.qty - a.qty || b.gross - a.gross).slice(0, 15);
+      const title = mode === 'nam' ? `năm ${year}` : `tháng ${Number(month.slice(5))}/${month.slice(0, 4)}`;
+      el.innerHTML = `<div class="section-head"><h1 style="margin:0">Báo cáo doanh thu</h1></div>
+        <div class="settle-bar"><div class="fchips" role="tablist" aria-label="Kỳ báo cáo"><button class="fchip${mode === 'thang' ? ' on' : ''}" data-mode="thang" role="tab" aria-selected="${mode === 'thang'}">Theo tháng</button><button class="fchip${mode === 'nam' ? ' on' : ''}" data-mode="nam" role="tab" aria-selected="${mode === 'nam'}">Theo năm</button></div>
+          ${mode === 'nam' ? `<select data-year aria-label="Chọn năm">${years.map((y) => `<option${y === year ? ' selected' : ''}>${y}</option>`).join('')}</select>` : `<input type="month" value="${month}" data-month aria-label="Chọn tháng">`}</div>
+        <div class="kpis"><div class="kpi hot"><span>Doanh thu ${title}</span><strong>${vnd(gross)}</strong></div><div class="kpi"><span>Phí Nghi Lễ Việt thu</span><strong>${vnd(fees)}</strong></div><div class="kpi"><span>Trả cho cửa hàng</span><strong>${vnd(gross - fees)}</strong></div><div class="kpi"><span>Số đơn · sản phẩm bán</span><strong>${orders.length} · ${qty}</strong></div></div>
+        <div class="fcard"><h3 style="margin-top:0">Doanh thu theo ${mode === 'nam' ? 'tháng' : 'ngày'}</h3>
+          ${gross ? `<div class="bars${mode === 'nam' ? ' wide' : ''}" role="img" aria-label="Biểu đồ doanh thu ${title}">${buckets.map((b) => `<div class="bar" title="${b.label}: ${vnd(b.v)}"><i style="height:${Math.max(2, Math.round((b.v / max) * 170))}px"></i><span>${b.label}</span></div>`).join('')}</div>` : '<p class="muted">Chưa có doanh thu trong kỳ này.</p>'}</div>
+        <div class="grid2" style="align-items:start;margin-top:16px">
+          <div class="fcard"><h3 style="margin-top:0">Cửa hàng bán chạy</h3>${supRank.length ? `<div class="table-scroll"><table class="f-table"><thead><tr><th>#</th><th>Cửa hàng</th><th class="num">Đơn</th><th class="num">SP</th><th class="num">Doanh thu</th><th class="num">Phí thu</th></tr></thead><tbody>${supRank.map((r, k) => `<tr><td>${k + 1}</td><td>${esc(sups[r.id]?.name || '#' + r.id)}<div class="share"><i style="width:${Math.round((r.gross / gross) * 100)}%"></i></div></td><td class="num">${r.orders}</td><td class="num">${r.qty}</td><td class="num">${vnd(r.gross)}<div class="small muted">${Math.round((r.gross / gross) * 100)}%</div></td><td class="num">${vnd(r.fee)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Chưa có dữ liệu.</p>'}</div>
+          <div class="fcard"><h3 style="margin-top:0">Sản phẩm được mua nhiều</h3>${prodRank.length ? `<div class="table-scroll"><table class="f-table"><thead><tr><th>#</th><th>Sản phẩm</th><th class="num">Đã bán</th><th class="num">Số đơn</th><th class="num">Doanh thu</th></tr></thead><tbody>${prodRank.map((r, k) => `<tr><td>${k + 1}</td><td>${esc(r.name)}<div class="small muted">${esc(sups[r.sup]?.name || '')}</div></td><td class="num">${r.qty}</td><td class="num">${r.orders.size}</td><td class="num">${vnd(r.gross)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Chưa có dữ liệu.</p>'}</div></div>`;
+      history.replaceState(null, '', mode === 'nam' ? `/admin/bao-cao?ky=nam&nam=${year}` : `/admin/bao-cao?thang=${month}`);
+    };
+    render();
+    el.addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b && b.dataset.mode !== mode) { mode = b.dataset.mode; render(); } });
+    el.addEventListener('change', (e) => {
+      if (e.target.matches('[data-month]') && e.target.value) { month = e.target.value; render(); }
+      if (e.target.matches('[data-year]')) { year = e.target.value; render(); }
     });
   };
 

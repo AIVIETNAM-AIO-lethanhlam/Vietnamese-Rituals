@@ -31,7 +31,7 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
    update public.profiles set role = 'admin' where email = 'email-cua-ban@gmail.com';
    ```
    Nhà cung cấp **không tự đăng ký**: họ gửi thông tin ở `/hop-tac`, admin tạo nhà cung cấp + tài khoản ở `/admin/hop-tac` hoặc `/admin/nha-cung-cap`.
-5. Toàn bộ migration `001` → `020` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
+5. Toàn bộ migration `001` → `021` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
 
 **Kiểm tra bảo mật (Supabase Advisors):** còn cảnh báo về các hàm RPC chạy quyền cao (SECURITY DEFINER) – đây là có chủ đích: hàm cho khách (gửi yêu cầu hợp tác, báo lỗi nội dung, danh sách chia sẻ bằng mã) tự kiểm tra đầu vào; hàm quản trị (tạo tài khoản, đổi trạng thái đơn, thống kê) tự kiểm tra quyền admin bên trong; đặt hàng lấy giá từ CSDL, không tin giá gửi lên. Nên bật thêm *Leaked password protection* trong Authentication → Settings.
 
@@ -110,3 +110,11 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
 - Gửi nhắc nhở tự động (email / web push): bảng `reminders` đã có, cần thêm cron + dịch vụ gửi.
 - Đổi mật khẩu / xóa 3 tài khoản thử nghiệm (admin123, banhang123, user1).
 - Logo, ảnh minh họa thật, kiểm tra độ tương phản WCAG, rà soát chính sách pháp lý.
+
+## Thanh toán cho nhà cung cấp (migration `021`)
+- Khách trả tiền cho Nghi Lễ Việt; mỗi cửa hàng có **% phí trung gian** (mặc định 10%), phần còn lại chuyển cho cửa hàng.
+- **Quản trị → Nhà cung cấp → Sửa:** tên chủ cửa hàng, email chủ cửa hàng, thêm nhiều số điện thoại, % phí, ngân hàng, số tài khoản, tên chủ tài khoản, ảnh QR. Nhà cung cấp tự sửa phần ngân hàng ở *Trung tâm người bán → Thông tin cửa hàng*.
+- Thông tin ngân hàng nằm ở bảng riêng `supplier_private` (chỉ quản trị viên và chủ cửa hàng đọc được).
+- **Quản trị → Đối soát hằng ngày** (`/admin/doi-soat`): đơn đã thanh toán trong ngày theo từng cửa hàng, từng món, phí thu, tiền trả shop, QR và số tài khoản; tick *Đã chuyển tiền* để lưu vào `supplier_settlements`.
+- **Quản trị → Báo cáo doanh thu** (`/admin/bao-cao`): theo tháng/năm, cửa hàng bán chạy, sản phẩm mua nhiều.
+

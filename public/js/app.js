@@ -187,7 +187,7 @@
   function dialog(title, bodyHtml, buttons = [{ label: 'Đóng', value: null }]) {
     return new Promise((resolve) => {
       const d = document.createElement('dialog');
-      d.innerHTML = `<form method="dialog"><div class="dlg-head"><h3>${esc(title)}</h3><button class="icon-btn" value="__close" aria-label="Đóng">✕</button></div><div class="dlg-body">${bodyHtml}</div><div class="dlg-foot">${buttons.map((b, i) => `<button class="btn ${b.primary ? '' : b.danger ? 'danger' : 'quiet'}" value="${i}" ${b.primary ? 'data-primary' : ''}>${esc(b.label)}</button>`).join('')}</div></form>`;
+      d.innerHTML = `<form method="dialog" novalidate><div class="dlg-head"><h3>${esc(title)}</h3><button class="icon-btn" value="__close" aria-label="Đóng">✕</button></div><div class="dlg-body">${bodyHtml}</div><div class="dlg-foot">${buttons.map((b, i) => `<button class="btn ${b.primary ? '' : b.danger ? 'danger' : 'quiet'}" value="${i}" ${b.primary ? 'data-primary' : ''}>${esc(b.label)}</button>`).join('')}</div></form>`;
       document.body.appendChild(d);
       const form = $('form', d);
       form.addEventListener('submit', (e) => {
