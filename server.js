@@ -95,6 +95,7 @@ const ROUTES = [
   [/^\/admin\/don-hang$/, () => A.adminOrders()],
   [/^\/admin\/doi-soat$/, () => A.adminSettle()],
   [/^\/admin\/bao-cao$/, () => A.adminReport()],
+  [/^\/admin\/thanh-toan$/, () => A.adminPayment()],
   [/^\/admin\/san-pham$/, () => A.adminProducts()],
   [/^\/admin\/nha-cung-cap$/, () => A.adminSuppliers()],
   [/^\/admin\/hop-tac$/, () => A.adminPartners()],

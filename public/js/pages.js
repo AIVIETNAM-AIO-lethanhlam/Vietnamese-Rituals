@@ -458,6 +458,23 @@
   }
   // Tài khoản nhận tiền của Nghi Lễ Việt (quản trị viên cập nhật)
   const payInfo = async () => (await API.one('app_settings', { eq: { key: 'payment' } }).catch(() => null))?.value || {};
+  // Mã ngân hàng theo chuẩn VietQR, để tự tạo mã QR có sẵn số tiền và nội dung
+  const VIETQR = { vietcombank: '970436', vietinbank: '970415', bidv: '970418', agribank: '970405', techcombank: '970407', 'mb bank': '970422', mbbank: '970422', mb: '970422', acb: '970416', vpbank: '970432', tpbank: '970423', sacombank: '970403', hdbank: '970437', vib: '970441', shb: '970443', ocb: '970448', seabank: '970440', msb: '970426', eximbank: '970431', lpbank: '970449', 'nam a bank': '970428', 'bac a bank': '970409', 'cake by vpbank': '546034', timo: '963388' };
+  const autoQr = (pay, amount, memo) => {
+    const code = VIETQR[String(pay.bank_name || '').trim().toLowerCase()];
+    if (!code || !pay.bank_account) return '';
+    return `https://img.vietqr.io/image/${code}-${encodeURIComponent(pay.bank_account)}-compact2.png?amount=${Number(amount) || 0}&addInfo=${encodeURIComponent(memo || '')}&accountName=${encodeURIComponent(pay.bank_holder || '')}`;
+  };
+  // Khung "Thông tin chuyển khoản": mã QR ở trên, thông tin tài khoản bên dưới
+  const nlvBankHtml = (pay, amount, memo, preview = false) => {
+    const ok = pay.bank_account && pay.bank_name;
+    const qr = pay.bank_qr || (ok ? autoQr(pay, amount, memo) : '');
+    return `<div class="fcard nlv-bank"><h3>Thông tin chuyển khoản</h3>
+      <div class="nlv-qr-box">${qr ? `<img class="nlv-qr" src="${esc(qr)}" alt="Mã QR chuyển khoản Nghi Lễ Việt" onerror="this.parentNode.innerHTML='&lt;span class=&quot;nlv-qr-empty&quot;&gt;Chưa có mã QR&lt;/span&gt;'">` : '<span class="nlv-qr-empty">Chưa có mã QR</span>'}${qr ? '<span class="small muted">Mở app ngân hàng và quét mã</span>' : ''}</div>
+      ${ok ? `<dl class="kv nlv-kv"><dt>Ngân hàng</dt><dd>${esc(pay.bank_name)}</dd><dt>Số tài khoản</dt><dd><strong>${esc(pay.bank_account)}</strong> ${preview ? '' : copyBtn(pay.bank_account)}</dd><dt>Chủ tài khoản</dt><dd>${esc(pay.bank_holder || '')}</dd><dt>Nội dung</dt><dd><strong>${esc(memo)}</strong> ${preview ? '' : copyBtn(memo)}</dd></dl>`
+        : `<p class="warn-text" style="margin:12px 0 0">Nghi Lễ Việt đang cập nhật tài khoản nhận tiền. Vui lòng liên hệ <a href="mailto:hotro@nghileviet.vn">hotro@nghileviet.vn</a> hoặc chọn sửa đơn để thanh toán khi nhận hàng.</p>${Auth.isAdmin && Auth.isAdmin() ? '<p style="margin:10px 0 0"><a class="btn small" href="/admin/thanh-toan">Thêm thông tin chuyển khoản</a></p>' : ''}`}
+      <div class="nlv-amount"><span>Số tiền cần chuyển</span><strong>${vnd(amount)}</strong>${preview ? '' : copyBtn(String(amount), 'Sao chép số tiền')}</div></div>`;
+  };
   const canCancel = (o) => ['moi', 'da_xac_nhan'].includes(o.status) && o.payment_status !== 'da_thanh_toan';
   const awaitingTransfer = (o) => o.payment_status === 'chuyen_khoan' && o.status !== 'da_huy';
   // Sửa đơn: hủy đơn chưa thanh toán và đưa các món về lại giỏ để khách chọn lại
@@ -816,13 +833,7 @@
       return `<section class="pay-order" data-order="${o.id}">
         <div class="pay-head"><div><h1>Chuyển khoản để hoàn tất đơn</h1><p class="muted" style="margin:0">Đơn <strong>${esc(o.code)}</strong> · ${esc(sups[o.supplier_id]?.name || '')}</p></div><span class="pay-st chuyen_khoan">Chờ thanh toán</span></div>
         <div class="pay-grid">
-          <div class="fcard nlv-bank">
-            <h3>Thông tin chuyển khoản</h3>
-            ${hasBank ? `<div class="nlv-bank-body">${pay.bank_qr ? `<img class="nlv-qr" src="${esc(pay.bank_qr)}" alt="Mã QR chuyển khoản Nghi Lễ Việt">` : ''}
-              <dl class="kv"><dt>Ngân hàng</dt><dd>${esc(pay.bank_name)}</dd><dt>Số tài khoản</dt><dd><strong>${esc(pay.bank_account)}</strong> ${copyBtn(pay.bank_account)}</dd><dt>Chủ tài khoản</dt><dd>${esc(pay.bank_holder || '')}</dd><dt>Nội dung</dt><dd><strong>${esc(o.code)}</strong> ${copyBtn(o.code)}</dd></dl></div>`
-              : '<p class="warn-text">Nghi Lễ Việt đang cập nhật tài khoản nhận tiền. Vui lòng liên hệ <a href="mailto:hotro@nghileviet.vn">hotro@nghileviet.vn</a> hoặc chọn sửa đơn để thanh toán khi nhận hàng.</p>'}
-            <div class="nlv-amount"><span>Số tiền cần chuyển</span><strong>${vnd(o.total)}</strong>${copyBtn(String(o.total), 'Sao chép số tiền')}</div>
-          </div>
+          ${nlvBankHtml(pay, o.total, o.code)}
           <div class="fcard invoice">
             <h3>Hóa đơn <span class="small muted">(${qty} sản phẩm)</span></h3>
             <ul class="inv-list">${items.map((i) => `<li>${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : '<span class="inv-ph"></span>'}<div><strong>${esc(i.name)}</strong>${i.option_name ? `<span class="small muted">${esc(i.option_name)}</span>` : ''}<span class="small muted">${i.qty} × ${vnd(i.unit_price)}</span></div><b>${vnd(i.qty * i.unit_price)}</b></li>`).join('')}</ul>
@@ -1546,7 +1557,7 @@
       const tot = groups.reduce((a, g) => ({ gross: a.gross + g.gross, fee: a.fee + g.fee, payout: a.payout + g.payout, done: a.done + (g.settle?.paid_at ? g.payout : 0) }), { gross: 0, fee: 0, payout: 0, done: 0 });
       const wd = WD[new Date(day + 'T12:00:00Z').getUTCDay()];
       const days = recentDays();
-      el.innerHTML = `<div class="section-head"><h1 style="margin:0">Chuyển tiền cho cửa hàng</h1><button class="btn light small" data-nlv-bank>Tài khoản nhận tiền của Nghi Lễ Việt</button></div>
+      el.innerHTML = `<div class="section-head"><h1 style="margin:0">Chuyển tiền cho cửa hàng</h1><a class="btn light small" href="/admin/thanh-toan">Tài khoản nhận tiền của Nghi Lễ Việt</a></div>
         <div class="settle-bar"><div class="day-pick"><button type="button" class="dp-step" data-day="${shiftDay(day, -1)}" aria-label="Ngày trước"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
             <button type="button" class="dp-main" data-cal-toggle aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>${wd}, <strong>${dayVN(day)}</strong></span><svg class="dp-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
             <button type="button" class="dp-step" data-day="${shiftDay(day, 1)}" aria-label="Ngày sau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -1582,26 +1593,10 @@
     wireCopy(el);
     const go = async (d) => { day = d; history.replaceState(null, '', '/admin/doi-soat?ngay=' + d); await render(); };
     const pop = () => $('[data-cal-pop]', el);
-    // Tài khoản Nghi Lễ Việt nhận tiền của khách (hiện ở trang chuyển khoản)
-    const editNlvBank = async () => {
-      const row = await API.one('app_settings', { eq: { key: 'payment' } }).catch(() => null);
-      const dlgP = dialog('Tài khoản nhận tiền của Nghi Lễ Việt', `<p class="small muted" style="margin-top:0">Khách chọn chuyển khoản sẽ thấy tài khoản này cùng số tiền và mã đơn.</p>${bankFields(row?.value || {}, 'nlv')}`, [{ label: 'Hủy', value: null }, { label: 'Lưu', value: 'save', primary: true }]);
-      wireBank($$('dialog').pop());
-      const { value, form } = await dlgP;
-      if (value !== 'save') return;
-      const b = bankRow(formData(form));
-      if (b.bank_account && !/^[0-9]{6,20}$/.test(b.bank_account)) return toast('Số tài khoản chỉ gồm số (6–20 chữ số)', 4000);
-      try {
-        const patch = { value: b, updated_at: new Date().toISOString(), updated_by: Auth.user?.id || null };
-        if (row) await API.update('app_settings', { eq: { key: 'payment' } }, patch); else await API.insert('app_settings', { key: 'payment', ...patch });
-        toast('Đã lưu tài khoản nhận tiền');
-      } catch (x) { toast(x.message, 4500); }
-    };
     const closeCal = () => { const p = pop(); if (p && !p.hidden) { p.hidden = true; $('[data-cal-toggle]', el).setAttribute('aria-expanded', 'false'); } };
     el.addEventListener('click', (e) => {
       const nav = e.target.closest('[data-cal]');
       if (nav) { const [y, m] = calYM.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + Number(nav.dataset.cal), 1)); calYM = d.toISOString().slice(0, 7); pop().innerHTML = calHtml(); return; }
-      if (e.target.closest('[data-nlv-bank]')) return editNlvBank();
       if (e.target.closest('[data-cal-toggle]')) { const p = pop(); calYM = day.slice(0, 7); p.innerHTML = calHtml(); p.hidden = !p.hidden; e.target.closest('[data-cal-toggle]').setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) $('.cal-d.on, .cal-d.today', p)?.focus(); return; }
       const b = e.target.closest('[data-day]');
       if (b) { calYM = b.dataset.day.slice(0, 7); go(b.dataset.day); }
@@ -1628,6 +1623,44 @@
         toast(on ? 'Đã đánh dấu đã chuyển tiền' : 'Đã bỏ đánh dấu');
         await render();
       } catch (x) { e.target.checked = !on; toast(x.message, 4500); }
+    });
+  };
+
+  // Tài khoản Nghi Lễ Việt nhận tiền chuyển khoản của khách
+  Pages['admin-payment'] = async () => {
+    const el = app();
+    if (!guardEditor(el, true)) return;
+    const row = await API.one('app_settings', { eq: { key: 'payment' } }).catch(() => null);
+    let cur = row?.value || {};
+    const preview = () => { $('[data-pv]', el).innerHTML = nlvBankHtml({ ...cur }, 520000, 'NLV261215-ABCDE', true); };
+    el.innerHTML = `<div class="section-head"><h1 style="margin:0">Tài khoản nhận tiền</h1></div>
+      <div class="pay-admin"><form class="fcard" data-nlv-form novalidate><h3 style="margin-top:0">Thông tin chuyển khoản của Nghi Lễ Việt</h3>
+          ${bankFields(cur, 'nlv')}
+          <p class="form-error small" role="alert" hidden></p>
+          <button class="btn" type="submit">Lưu thông tin</button>${row?.updated_at && cur.bank_account ? `<span class="small muted" style="margin-left:10px">Cập nhật lần cuối ${dt(row.updated_at)}</span>` : ''}</form>
+        <div><p class="small muted" style="margin:0 0 8px">Khách sẽ thấy như sau (ví dụ đơn 520.000đ):</p><div data-pv></div></div></div>`;
+    const f = $('[data-nlv-form]', el);
+    wireBank(f);
+    preview();
+    const sync = () => { cur = bankRow(formData(f)); preview(); };
+    f.addEventListener('input', sync);
+    new MutationObserver(sync).observe($('[data-qr-box]', f), { childList: true });
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = $('.form-error', f);
+      const b = bankRow(formData(f));
+      const problem = !b.bank_name || !b.bank_account || !b.bank_holder ? 'Điền đủ ngân hàng, số tài khoản và tên chủ tài khoản.' : !/^[0-9]{6,20}$/.test(b.bank_account) ? 'Số tài khoản chỉ gồm số (6–20 chữ số).' : '';
+      err.hidden = !problem; err.textContent = problem;
+      if (problem) return;
+      const btn = $('button[type=submit]', f);
+      btn.disabled = true;
+      try {
+        const patch = { value: b, updated_at: new Date().toISOString(), updated_by: Auth.user?.id || null };
+        const ex = await API.one('app_settings', { eq: { key: 'payment' } }).catch(() => null);
+        if (ex) await API.update('app_settings', { eq: { key: 'payment' } }, patch); else await API.insert('app_settings', { key: 'payment', ...patch });
+        toast('Đã lưu thông tin chuyển khoản');
+      } catch (x) { err.hidden = false; err.textContent = x.message; }
+      btn.disabled = false;
     });
   };
 
