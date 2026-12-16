@@ -441,6 +441,7 @@
   const payPill = (p) => `<span class="pay-st ${p || 'cod'}">${PAY_SHORT[p] || PAY_SHORT.cod}</span>`;
   const evLabel = (st) => (st && st.startsWith('pay_') ? `Thanh toán: ${PAY_ST[st.slice(4)] || st}` : ORDER_ST[st] || st);
   // Đơn "đã giao dịch": đang giao, giao thành công hoặc đã thanh toán (quản trị chỉ theo dõi các đơn này)
+  const awaitingPayment = (o) => o.status !== 'da_huy' && o.payment_status === 'chuyen_khoan';
   const isTransacted = (o) => o.status !== 'da_huy' && (o.status === 'dang_giao' || o.status === 'hoan_thanh' || o.payment_status === 'da_thanh_toan');
   const isBuying = (o) => !['hoan_thanh', 'da_huy'].includes(o.status);
   const ORDER_FLOW = ['moi', 'da_xac_nhan', 'dang_giao', 'hoan_thanh'];
@@ -1054,7 +1055,7 @@
   };
 
   // ================= Bảng đơn hàng dùng chung cho người bán và quản trị =================
-  async function ordersBoard(el, { supplierId, admin }) {
+  async function ordersBoard(el, { supplierId, admin, onRefresh }) {
     const sups = await supplierMap();
     let filter = qs('tt') || '';
     let search = '';
@@ -1064,7 +1065,7 @@
       if (supplierId) q.eq = { supplier_id: supplierId };
       all = await API.select('orders', q);
       // Quản trị chỉ theo dõi đơn đã giao dịch; giỏ hàng / đơn khách đang mua chưa giao, chưa trả tiền thì không hiện
-      if (admin) all = all.filter(isTransacted);
+      if (admin) all = all.filter((o) => isTransacted(o) || awaitingPayment(o));
     };
     const DELIV = admin ? ['dang_giao', 'hoan_thanh'] : Object.keys(ORDER_ST);
     const FILTERS = [...DELIV.map((k) => ['st:' + k, ORDER_ST[k], (o) => o.status === k]), ...Object.keys(PAY_ST).map((k) => ['pay:' + k, PAY_ST[k], (o) => o.payment_status === k && o.status !== 'da_huy'])];
@@ -1078,10 +1079,10 @@
           <div class="fgroup"><span>Giao hàng</span><div class="fchips" role="group" aria-label="Lọc theo giao hàng"><button class="fchip${filter ? '' : ' on'}" data-f="">Tất cả (${all.length})</button>${FILTERS.filter((x) => x[0].startsWith('st:')).map(chip).join('')}</div></div>
           <div class="fgroup"><span>Thanh toán</span><div class="fchips" role="group" aria-label="Lọc theo thanh toán">${FILTERS.filter((x) => x[0].startsWith('pay:')).map(chip).join('')}</div></div></div>
         ${rows.length ? `<div class="table-scroll"><table class="f-table order-table"><thead><tr><th>Mã đơn</th><th>Đặt lúc</th>${admin ? '<th>Nhà cung cấp</th>' : ''}<th>Khách hàng</th><th>Tổng</th><th>Giao hàng</th><th>Thanh toán</th></tr></thead><tbody>${rows.map((o) => `<tr><td><button class="linkish code" data-order="${o.id}">${esc(o.code)}</button>${admin ? `<div class="small ${o.notified_at ? 'muted' : 'warn-text'}">${o.notified_at ? 'Đã gửi email NCC' : 'Chưa gửi email NCC'}</div>` : ''}</td><td>${dateVN(o.created_at)}<div class="small muted">${new Date(o.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</div></td>${admin ? `<td class="sup-col">${esc(sups[o.supplier_id]?.name || '')}</td>` : ''}<td>${esc(o.customer_name)}<div class="small muted">${esc(o.phone)}</div></td><td><strong>${vnd(o.total)}</strong></td><td>${selDeliv(o)}</td><td>${selPay(o)}</td></tr>`).join('')}</tbody></table></div>`
-          : `<div class="empty-f"><h3>Không có đơn phù hợp</h3><p>${admin ? 'Đơn hiện ở đây khi đang giao, đã giao thành công hoặc đã thanh toán.' : 'Đơn mới từ khách sẽ hiện ở đây.'}</p></div>`}`;
+          : `<div class="empty-f"><h3>Không có đơn phù hợp</h3><p>${admin ? 'Đơn hiện ở đây khi chờ xác nhận tiền chuyển khoản, đang giao, đã giao thành công hoặc đã thanh toán.' : 'Đơn mới từ khách sẽ hiện ở đây.'}</p></div>`}`;
     };
     el.innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px"><h2 style="margin:0">Đơn hàng</h2><div class="field" style="margin:0;min-width:260px"><label for="os" class="sr-only">Tìm đơn</label><input id="os" type="search" placeholder="Tìm mã đơn, tên hoặc số điện thoại" data-search></div></div>
-      ${admin ? '<p class="small muted" style="margin:-4px 0 14px">Chỉ hiện các đơn đã giao dịch: đang giao hàng, giao hàng thành công hoặc đã thanh toán. Đơn khách mới đặt (chưa giao, chưa trả tiền) do shop xử lý trong Trung tâm người bán.</p>' : '<p class="small muted" style="margin:-4px 0 14px">Đổi trạng thái ngay trong bảng, hoặc bấm mã đơn để xem chi tiết. Khách thấy trạng thái mới ngay trong mục Đơn hàng của họ.</p>'}
+      ${admin ? '<p class="small muted" style="margin:-4px 0 14px">Hiện các đơn chuyển khoản chờ xác nhận tiền, đang giao hàng, giao hàng thành công hoặc đã thanh toán. Đơn trả tiền khi nhận hàng mới đặt do shop xử lý trong Trung tâm người bán.</p>' : '<p class="small muted" style="margin:-4px 0 14px">Đổi trạng thái ngay trong bảng, hoặc bấm mã đơn để xem chi tiết. Khách thấy trạng thái mới ngay trong mục Đơn hàng của họ.</p>'}
       <div data-board></div>`;
     await load();
     render();
@@ -1139,6 +1140,14 @@
       apply(o, st ? { status: st.value } : { payment: py.value });
     });
     el.addEventListener('input', (e) => { if (e.target.matches('[data-search]')) { search = e.target.value.trim().toLowerCase(); render(); } });
+    // Tự tải lại danh sách mỗi phút (bỏ qua khi đang mở hộp thoại hoặc đang chọn trạng thái)
+    const timer = setInterval(async () => {
+      if (!el.isConnected) return clearInterval(timer);
+      if (document.visibilityState !== 'visible' || $('dialog[open]') || el.contains(document.activeElement) && document.activeElement.matches('select, input')) return;
+      const before = all.map((o) => o.id + o.status + o.payment_status).join();
+      await load().catch(() => null);
+      if (all.map((o) => o.id + o.status + o.payment_status).join() !== before) { render(); if (onRefresh) onRefresh(); }
+    }, 60000);
   }
 
   // ================= Trung tâm người bán =================
@@ -1156,7 +1165,7 @@
     el.innerHTML = `<p class="small muted" style="margin:0 0 12px">Cửa hàng: <strong>${esc(s.name)}</strong> · email nhận đơn ${esc(s.email || 'chưa có')}</p>
       <div class="kpis"><div class="kpi hot"><span>Đang xử lý (cần xác nhận)</span><strong>${bs.moi || 0}</strong></div><div class="kpi"><span>Đang giao hàng</span><strong>${bs.dang_giao || 0}</strong></div><div class="kpi"><span>Chờ thanh toán (chuyển khoản)</span><strong>${(ov.by_payment || {}).chuyen_khoan || 0}</strong></div><div class="kpi"><span>Doanh thu 30 ngày (đã thu / đã giao)</span><strong>${vnd(ov.revenue_30d || 0)}</strong></div></div>
       <div data-orders></div>`;
-    await ordersBoard($('[data-orders]', el), { supplierId: s.id });
+    await ordersBoard($('[data-orders]', el), { supplierId: s.id, onRefresh: () => Pages.seller() });
   };
   Pages['seller-shop'] = async () => {
     const el = app();
@@ -1210,12 +1219,13 @@
     if (!guardEditor(el)) return;
     const o = await API.rpc('admin_overview');
     const recent = (await API.select('orders', { order: '-updated_at', limit: 40 }).catch(() => [])).filter(isTransacted).slice(0, 6);
+    const waitPay = (await API.select('orders', { eq: { payment_status: 'chuyen_khoan' }, select: 'id,status' }).catch(() => [])).filter(awaitingPayment).length;
     const sups = await supplierMap();
     el.innerHTML = `<h1 style="margin-top:0">Tổng quan</h1>
       <div class="kpis"><div class="kpi hot"><span>Đang giao hàng</span><strong>${o.orders_shipping}</strong></div><div class="kpi"><span>Giao thành công 30 ngày</span><strong>${o.orders_done_30d}</strong></div><div class="kpi"><span>Đã thanh toán 30 ngày</span><strong>${o.orders_paid_30d}</strong></div><div class="kpi"><span>Doanh thu 30 ngày</span><strong>${vnd(o.revenue_30d)}</strong></div>
         <div class="kpi"><span>Người dùng</span><strong>${o.users}</strong></div><div class="kpi"><span>Nhà cung cấp hoạt động</span><strong>${o.suppliers}</strong></div><div class="kpi"><span>Sản phẩm đang bán</span><strong>${o.products}</strong></div><div class="kpi"><span>Kế hoạch đã tạo</span><strong>${o.plans}</strong></div></div>
       <div class="grid2" style="align-items:start"><div class="fcard"><div class="section-head" style="margin-bottom:10px"><h3 style="margin:0">Giao dịch gần đây</h3><a class="small" href="/admin/don-hang">Tất cả đơn</a></div>${recent.length ? recent.map((r) => `<div class="cl-row"><div><strong>${esc(r.code)}</strong><div class="sub">${esc(sups[r.supplier_id]?.name || '')} · ${vnd(r.total)}</div></div><div class="pills">${ost(r.status)}${payPill(r.payment_status)}</div></div>`).join('') : '<p class="muted small">Chưa có giao dịch.</p>'}</div>
-        <div class="fcard"><h3>Cần xử lý</h3><ul style="margin:0;padding-left:18px;line-height:2"><li><a href="/admin/doi-soat">Chuyển tiền cho cửa hàng hôm nay</a></li><li><a href="/admin/don-hang?tt=st:dang_giao">${o.orders_shipping} đơn đang giao hàng</a></li><li><a href="/admin/hop-tac">${o.partner_new} yêu cầu hợp tác mới</a></li><li><a href="/admin/nguoi-dung">${o.open_reports} báo cáo nội dung chưa xem</a></li><li><a href="/admin/le-vat">Cập nhật bảng giá tham khảo trước mùa lễ</a></li></ul></div></div>`;
+        <div class="fcard"><h3>Cần xử lý</h3><ul style="margin:0;padding-left:18px;line-height:2">${waitPay ? `<li><a href="/admin/don-hang?tt=pay:chuyen_khoan"><strong>${waitPay} đơn chuyển khoản chờ xác nhận tiền</strong></a></li>` : ''}<li><a href="/admin/doi-soat">Chuyển tiền cho cửa hàng hôm nay</a></li><li><a href="/admin/don-hang?tt=st:dang_giao">${o.orders_shipping} đơn đang giao hàng</a></li><li><a href="/admin/hop-tac">${o.partner_new} yêu cầu hợp tác mới</a></li><li><a href="/admin/nguoi-dung">${o.open_reports} báo cáo nội dung chưa xem</a></li><li><a href="/admin/le-vat">Cập nhật bảng giá tham khảo trước mùa lễ</a></li></ul></div></div>`;
   };
   Pages['admin-orders'] = async () => {
     const el = app();

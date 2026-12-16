@@ -661,29 +661,70 @@
     return { soon, later };
   }
   const whenText = (n) => (n === 0 ? 'Hôm nay' : n === 1 ? 'Ngày mai' : `Còn ${n} ngày`);
+  // Đơn hàng cần chú ý: nhà cung cấp thấy đơn mới của cửa hàng mình, quản trị viên thấy đơn chuyển khoản chờ xác nhận tiền
+  async function collectOrderNotices() {
+    const u = Auth.user;
+    if (!u) return [];
+    const out = [];
+    if (u.role === 'seller' || Auth.isAdmin()) {
+      const shops = u.role === 'seller' ? await API.select('suppliers', { eq: { owner_id: u.id }, select: 'id' }).catch(() => []) : [];
+      for (const sh of shops) {
+        const rows = await API.select('orders', { eq: { supplier_id: sh.id, status: 'moi' }, order: '-created_at', limit: 20 }).catch(() => []);
+        rows.forEach((o) => out.push({ key: 'o-new|' + o.id, code: o.code, title: 'Đơn mới cần xác nhận', sub: `${o.customer_name || ''} · ${vnd(o.total)}`, href: '/ban-hang', at: o.created_at }));
+      }
+    }
+    if (Auth.isAdmin()) {
+      const rows = (await API.select('orders', { eq: { payment_status: 'chuyen_khoan' }, order: '-created_at', limit: 30 }).catch(() => [])).filter((o) => o.status !== 'da_huy');
+      rows.forEach((o) => out.push({ key: 'o-pay|' + o.id, code: o.code, title: 'Chờ xác nhận tiền chuyển khoản', sub: `${o.customer_name || ''} · ${vnd(o.total)}`, href: '/admin/don-hang?tt=pay:chuyen_khoan', at: o.created_at }));
+    }
+    return out.sort((x, y) => (x.at < y.at ? 1 : -1));
+  }
+  const agoText = (iso) => {
+    const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    return m < 1 ? 'Vừa xong' : m < 60 ? `${m} phút trước` : m < 1440 ? `${Math.floor(m / 60)} giờ trước` : `${Math.floor(m / 1440)} ngày trước`;
+  };
   async function initNotifications() {
     const box = $('[data-notif]');
     if (!box) return;
     const btn = $('button', box), panel = $('.notif-panel', box);
     let seen = []; try { seen = JSON.parse(localStorage.getItem('nlv-seen') || '[]'); } catch (e) {}
     const { soon, later } = await collectNotices();
-    const unseen = soon.filter((n) => !seen.includes(n.key)).length;
-    if (unseen) btn.insertAdjacentHTML('beforeend', `<span class="badge">${unseen}</span>`);
-    btn.setAttribute('aria-label', unseen ? `Thông báo, ${unseen} mới` : 'Thông báo');
+    let orders = await collectOrderNotices();
     const row = (n, isNew) => `<a class="notif-item ${n.kind}${isNew ? ' new' : ''}" href="${n.href}"><span class="notif-date"><strong>${n.d.getDate()}</strong>th ${n.d.getMonth() + 1}</span><span class="notif-body"><strong>${esc(n.name)}</strong><span>${WEEKDAY[n.d.getDay()]}, ${lunarText(n.d)}</span><span class="notif-kind">${n.kind === 'gov' ? 'Ngày nghỉ lễ' : n.kind === 'fam' ? 'Sự kiện gia đình' : 'Lễ theo phong tục'}</span></span><span class="notif-when">${whenText(n.days)}</span></a>`;
-    panel.innerHTML = `<div class="notif-head"><strong>Thông báo</strong><a href="/lich" class="small">Mở lịch</a></div>
+    const orow = (n, isNew) => `<a class="notif-item order${isNew ? ' new' : ''}" href="${n.href}"><span class="notif-date notif-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.4 11.2a2 2 0 0 1-2 1.8H8.4a2 2 0 0 1-2-1.8L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg></span><span class="notif-body"><strong>${esc(n.title)}</strong><span>${esc(n.code)}</span><span class="notif-kind">${esc(n.sub)}</span></span><span class="notif-when">${agoText(n.at)}</span></a>`;
+    const paint = () => {
+      const unseen = soon.filter((n) => !seen.includes(n.key)).length + orders.filter((n) => !seen.includes(n.key)).length;
+      $('.badge', btn)?.remove();
+      if (unseen) btn.insertAdjacentHTML('beforeend', `<span class="badge">${unseen > 99 ? '99+' : unseen}</span>`);
+      btn.setAttribute('aria-label', unseen ? `Thông báo, ${unseen} mới` : 'Thông báo');
+      panel.innerHTML = `${orders.length ? `<div class="notif-head"><strong>Đơn hàng</strong><a href="${orders[0].href.split('?')[0]}" class="small">Xem đơn</a></div><div class="notif-list">${orders.slice(0, 8).map((n) => orow(n, !seen.includes(n.key))).join('')}</div>${orders.length > 8 ? `<p class="notif-foot" style="margin-top:0">Còn ${orders.length - 8} đơn khác.</p>` : ''}` : ''}
+      <div class="notif-head"><strong>${orders.length ? 'Lễ sắp tới' : 'Thông báo'}</strong><a href="/lich" class="small">Mở lịch</a></div>
       ${soon.length ? `<div class="notif-list">${soon.map((n) => row(n, !seen.includes(n.key))).join('')}</div>` : `<p class="notif-empty">Không có lễ hay ngày nghỉ nào trong ${NOTICE_DAYS} ngày tới.</p>`}
       ${later.length ? `<div class="notif-sub">Sắp tới</div><div class="notif-list muted-list">${later.map((n) => row(n, false)).join('')}</div>` : ''}
       <p class="notif-foot">Lễ và ngày nghỉ được nhắc trước ${NOTICE_DAYS} ngày. Sự kiện gia đình nhắc theo mốc bạn chọn khi thêm vào lịch.${Auth.user ? '' : ' <a href="/dang-nhap">Đăng nhập</a> để thêm ngày giỗ của gia đình.'}</p>`;
+    };
+    paint();
     const close = () => { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const open = panel.hidden;
       panel.hidden = !open; btn.setAttribute('aria-expanded', String(open));
-      if (open) { $('.badge', btn)?.remove(); try { localStorage.setItem('nlv-seen', JSON.stringify([...new Set([...seen, ...soon.map((n) => n.key)])].slice(-200))); } catch (er) {} }
+      if (open) {
+        $('.badge', btn)?.remove();
+        seen = [...new Set([...seen, ...soon.map((n) => n.key), ...orders.map((n) => n.key)])].slice(-400);
+        try { localStorage.setItem('nlv-seen', JSON.stringify(seen)); } catch (er) {}
+      }
     });
     document.addEventListener('click', (e) => { if (!panel.hidden && !e.target.closest('[data-notif]')) close(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { close(); btn.focus(); } });
+    // Nhà cung cấp và quản trị viên: kiểm tra đơn mới mỗi phút khi đang mở trang
+    if (Auth.user && (Auth.user.role === 'seller' || Auth.isAdmin())) {
+      setInterval(async () => {
+        if (document.visibilityState !== 'visible' || !panel.hidden) return;
+        orders = await collectOrderNotices();
+        paint();
+      }, 60000);
+    }
   }
 
   async function renderAccountSlot() {
