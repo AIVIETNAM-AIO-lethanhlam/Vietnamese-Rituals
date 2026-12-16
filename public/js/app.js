@@ -675,7 +675,10 @@
     }
     if (Auth.isAdmin()) {
       const rows = (await API.select('orders', { eq: { payment_status: 'chuyen_khoan' }, order: '-created_at', limit: 30 }).catch(() => [])).filter((o) => o.status !== 'da_huy');
-      rows.forEach((o) => out.push({ key: 'o-pay|' + o.id, code: o.code, title: 'Chờ xác nhận tiền chuyển khoản', sub: `${o.customer_name || ''} · ${vnd(o.total)}`, href: '/admin/don-hang?tt=pay:chuyen_khoan', at: o.created_at }));
+      // Các đơn cùng mã thanh toán (khách đặt nhiều cửa hàng một lần) gộp thành một thông báo
+      const groups = new Map();
+      rows.forEach((o) => { const k = o.checkout_code || o.id; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); });
+      groups.forEach((g, k) => out.push({ key: 'o-pay|' + k, code: g.length > 1 ? `${k} · ${g.length} đơn` : g[0].code, title: 'Chờ xác nhận tiền chuyển khoản', sub: `${g[0].customer_name || ''} · ${vnd(g.reduce((a, o) => a + o.total, 0))}`, href: '/admin/don-hang?tt=pay:chuyen_khoan', at: g[0].created_at }));
     }
     return out.sort((x, y) => (x.at < y.at ? 1 : -1));
   }

@@ -1086,3 +1086,12 @@ body[data-page="account"] #app { padding-bottom: 56px; }
 .notif-item.order { border-left-color: var(--copper); }
 .notif-ico { display: grid; place-items: center; width: 36px; height: 36px; margin: 0 auto; border-radius: 50%; background: var(--paper-2); font-size: 1rem; color: var(--copper); font-weight: 700; }
 .notif-item .notif-ico svg { width: 20px !important; height: 20px !important; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Giỏ hàng nhiều cửa hàng & hóa đơn gộp ---------- */
+.cart-all { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 18px; margin-bottom: 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--white); }
+.inv-shop { padding: 10px 0 4px; border-bottom: 1px dashed var(--line-strong); }
+.inv-shop + .inv-shop { margin-top: 6px; }
+.inv-shop-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.inv-shop .inv-list li:last-child { border-bottom: 0; }
+.inv-shop-sum { display: flex; justify-content: space-between; font-size: .9rem; color: var(--ink-2); padding: 2px 0 8px; }
+.ck-tag { color: var(--copper); font-weight: 600; }

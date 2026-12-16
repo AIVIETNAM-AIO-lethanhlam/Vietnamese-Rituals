@@ -31,7 +31,7 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
    update public.profiles set role = 'admin' where email = 'email-cua-ban@gmail.com';
    ```
    Nhà cung cấp **không tự đăng ký**: họ gửi thông tin ở `/hop-tac`, admin tạo nhà cung cấp + tài khoản ở `/admin/hop-tac` hoặc `/admin/nha-cung-cap`.
-5. Toàn bộ migration `001` → `022` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
+5. Toàn bộ migration `001` → `023` **đã áp dụng** trên project hiện tại. Nếu tạo project Supabase mới, chạy lần lượt các file trong `supabase/migrations/` bằng SQL Editor (theo thứ tự số).
 
 **Kiểm tra bảo mật (Supabase Advisors):** còn cảnh báo về các hàm RPC chạy quyền cao (SECURITY DEFINER) – đây là có chủ đích: hàm cho khách (gửi yêu cầu hợp tác, báo lỗi nội dung, danh sách chia sẻ bằng mã) tự kiểm tra đầu vào; hàm quản trị (tạo tài khoản, đổi trạng thái đơn, thống kê) tự kiểm tra quyền admin bên trong; đặt hàng lấy giá từ CSDL, không tin giá gửi lên. Nên bật thêm *Leaked password protection* trong Authentication → Settings.
 
@@ -117,4 +117,5 @@ Project Supabase `nghi-le-viet` (Singapore) đã được tạo, schema + RLS + 
 - Thông tin ngân hàng nằm ở bảng riêng `supplier_private` (chỉ quản trị viên và chủ cửa hàng đọc được).
 - **Quản trị → Chuyển tiền cho cửa hàng** (`/admin/doi-soat`): đơn đã thanh toán trong ngày theo từng cửa hàng, từng món, phí thu, tiền trả shop, QR và số tài khoản; tick *Đã chuyển tiền* để lưu vào `supplier_settlements`.
 - **Khách chuyển khoản (migration `022`):** ở giỏ hàng chọn *Thanh toán khi nhận hàng* hoặc *Chuyển khoản* (miễn phí giao, tổng = tiền sản phẩm). Chọn chuyển khoản → trang `/don-hang?ma=…` hiện tài khoản Nghi Lễ Việt (QR, số tài khoản, nội dung = mã đơn), số tiền và hóa đơn từng món; nút *Chỉnh sửa đơn* (hủy đơn, đưa món về giỏ) và *Hủy đơn* khi chưa thanh toán. Tài khoản Nghi Lễ Việt nhập ở *Quản trị → Tài khoản nhận tiền* (`/admin/thanh-toan`); không tải ảnh QR thì web tự tạo mã VietQR có sẵn số tiền và mã đơn (bảng `app_settings`).
+- **Đặt nhiều cửa hàng cùng lúc (migration `023`):** giỏ hàng chọn được món của nhiều shop, đặt một lần. Mỗi shop vẫn có đơn riêng, các đơn chung một `checkout_code` (TT…). Chuyển khoản: khách trả **một lần** tổng tiền với nội dung là mã thanh toán; admin đánh dấu "Đã thanh toán" một đơn sẽ được hỏi đánh dấu luôn các đơn cùng mã. Cuối ngày admin chuyển tiền cho từng shop ở *Chuyển tiền cho shop*.
 
