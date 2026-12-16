@@ -19,7 +19,7 @@ function shell({ title, path, page, nav, navTitle, head = '', hero, data, plain 
 
 const ARTICLE_CATS = ['Ý nghĩa nghi lễ', 'Phong tục vùng miền', 'Câu chuyện gia đình', 'Hướng dẫn chuẩn bị', 'Văn khấn & lễ nghi', 'Tin tức'];
 const SELLER = [['/ban-hang', 'Đơn hàng'], ['/ban-hang/cua-hang', 'Thông tin cửa hàng'], ['/ho-tro', 'Hỗ trợ']];
-const ADMIN = [['/admin', 'Tổng quan'], ['/admin/don-hang', 'Đơn hàng'], ['/admin/doi-soat', 'Chuyển tiền cho shop'], ['/admin/bao-cao', 'Báo cáo doanh thu'], ['/admin/thanh-toan', 'Tài khoản nhận tiền'], ['/admin/san-pham', 'Sản phẩm'], ['/admin/nha-cung-cap', 'Nhà cung cấp'], ['/admin/hop-tac', 'Yêu cầu hợp tác'], ['/admin/noi-dung', 'Nội dung nghi lễ'], ['/admin/bai-viet', 'Bài viết'], ['/admin/le-vat', 'Bảng giá tham khảo'], ['/admin/nguoi-dung', 'Người dùng & báo cáo']];
+const ADMIN = [['/admin', 'Tổng quan'], ['/admin/don-hang', 'Đơn hàng'], ['/admin/doi-soat', 'Chuyển tiền cho shop'], ['/admin/thanh-toan', 'Tài khoản nhận tiền'], ['/admin/san-pham', 'Sản phẩm'], ['/admin/nha-cung-cap', 'Nhà cung cấp'], ['/admin/hop-tac', 'Yêu cầu hợp tác'], ['/admin/noi-dung', 'Nội dung nghi lễ'], ['/admin/bai-viet', 'Bài viết'], ['/admin/le-vat', 'Bảng giá tham khảo'], ['/admin/nguoi-dung', 'Người dùng & báo cáo']];
 const adminData = () => ({ categories: CATEGORIES });
 
 async function calendar() {
@@ -71,7 +71,6 @@ const pages = {
   adminOrders: () => shell({ title: 'Đơn hàng', path: '/admin/don-hang', page: 'admin-orders', nav: ADMIN, navTitle: 'Quản trị' }),
   adminSettle: () => shell({ title: 'Chuyển tiền cho cửa hàng', path: '/admin/doi-soat', page: 'admin-settle', nav: ADMIN, navTitle: 'Quản trị' }),
   adminPayment: () => shell({ title: 'Tài khoản nhận tiền', path: '/admin/thanh-toan', page: 'admin-payment', nav: ADMIN, navTitle: 'Quản trị' }),
-  adminReport: () => shell({ title: 'Báo cáo doanh thu', path: '/admin/bao-cao', page: 'admin-report', nav: ADMIN, navTitle: 'Quản trị' }),
   adminProducts: () => shell({ title: 'Sản phẩm', path: '/admin/san-pham', page: 'admin-products', nav: ADMIN, navTitle: 'Quản trị', data: adminData() }),
   adminSuppliers: () => shell({ title: 'Nhà cung cấp', path: '/admin/nha-cung-cap', page: 'admin-suppliers', nav: ADMIN, navTitle: 'Quản trị', data: adminData() }),
   adminPartners: () => shell({ title: 'Yêu cầu hợp tác', path: '/admin/hop-tac', page: 'admin-partners', nav: ADMIN, navTitle: 'Quản trị' }),
